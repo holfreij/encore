@@ -390,8 +390,8 @@ function worsen(path: string, body: Json): unknown {
       hours: 98765.4,
       plays: 1234567,
       shows: [
-        { show: LONG_ALBUM, hours: 98765.4, plays: 1234567, episodes: 123456, firstPlayed: "2021-01-01T00:00:00.000Z", lastPlayed: "2026-11-13T00:00:00.000Z" },
-        { show: null, hours: 0.01, plays: 1, episodes: 1, firstPlayed: null, lastPlayed: null },
+        { show: LONG_ALBUM, hours: 98765.4, plays: 1234567, episodes: 123456, finished: 98765, state: "active", firstEver: "2021-01-01T00:00:00.000Z", lastEver: "2026-11-13T00:00:00.000Z", firstPlayed: "2021-01-01T00:00:00.000Z", lastPlayed: "2026-11-13T00:00:00.000Z" },
+        { show: null, hours: 0.01, plays: 1, episodes: 1, finished: 0, state: "paused", firstEver: "2021-01-01T00:00:00.000Z", lastEver: "2026-11-13T00:00:00.000Z", firstPlayed: null, lastPlayed: null },
       ],
       recent: [{ ts: "2026-11-13T10:00:00.000Z", day: "2026-11-13", show: LONG_ARTIST, episode: LONG_SONG, uri: null, minutes: 1234 }],
     };
@@ -399,6 +399,14 @@ function worsen(path: string, body: Json): unknown {
     const cells = (body.cells as Json[]).map((c, i) => ({ ...c, hours: i === 100 ? 4321.5 : i % 37 === 0 ? 0.01 : 0, plays: i === 100 ? 98765 : i % 37 === 0 ? 1 : 0 }));
     return { cells };
   }
+  if (path === "/api/entities/show")
+    return {
+      ...body,
+      show: LONG_ALBUM,
+      totals: { hours: 123456.7, plays: 9876543, listens: 8765432 },
+      allTime: { ...(body.allTime as Json), rank: 98765, hours: 123456.7, share: 0.0001, days: 12345, episodes: 123456, finished: 98765 },
+      episodes: ((body.episodes as Json[]) ?? []).slice(0, 1).map((e) => ({ ...e, episode: LONG_SONG, minutes: 123456, plays: 98765 })),
+    };
   if (path.startsWith("/api/entities/")) {
     const tracks = ((body.tracks as Json[] | undefined) ?? []).slice(0, 1).map((t) => ({ ...t, name: LONG_SONG, artist: LONG_ARTIST, album: LONG_ALBUM, albumArtUrl: BROKEN_ART, hours: 98765.4, plays: 1234567 }));
     const totals = { ...(body.totals as Json), hours: 123456.7, plays: 9876543, listens: 8765432, skips: 4567890, earlySkips: 1234567 };

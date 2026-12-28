@@ -62,6 +62,7 @@ import type {
   Milestones,
   MonthDiscoveries,
   Podcasts,
+  ShowPage,
   Records,
   Streaks,
   Eras,
@@ -183,7 +184,10 @@ export const useMilestones = (range: Range) => useQuery(ranged<Milestones>("/api
 export const useDecades = (range: Range) => useQuery(ranged<Decades>("/api/stats/decades", range));
 
 export type SpokenKind = "podcasts" | "audiobooks";
-export const useSpoken = (kind: SpokenKind, range: Range) => useQuery(ranged<Podcasts>(`/api/stats/${kind}`, range, { limit: 20 }));
+export const useSpoken = (kind: SpokenKind, range: Range) => useQuery(ranged<Podcasts>(`/api/stats/${kind}`, range, { limit: 1000, recent: 20 }));
+
+export const useShowPage = (kind: SpokenKind, name: string, range: Range, period: Period) =>
+  useQuery(ranged<ShowPage>("/api/entities/show", range, { kind: kind === "podcasts" ? "episode" : "audiobook", name, period }));
 
 export const useDevices = (range: Range) => useQuery(ranged<Devices>("/api/stats/devices", range, { period: "year" }));
 

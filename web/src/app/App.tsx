@@ -13,6 +13,7 @@ const Discovery = lazy(() => import("../surfaces/Discovery").then((m) => ({ defa
 const Records = lazy(() => import("../surfaces/Records").then((m) => ({ default: m.Records })));
 const Music = lazy(() => import("../surfaces/Music").then((m) => ({ default: m.Music })));
 const Spoken = lazy(() => import("../surfaces/Podcasts").then((m) => ({ default: m.Spoken })));
+const ShowPage = lazy(() => import("../surfaces/entity/ShowPage").then((m) => ({ default: m.ShowPage })));
 const ArtistPage = lazy(() => import("../surfaces/entity/ArtistPage").then((m) => ({ default: m.ArtistPage })));
 const AlbumPage = lazy(() => import("../surfaces/entity/AlbumPage").then((m) => ({ default: m.AlbumPage })));
 const SongPage = lazy(() => import("../surfaces/entity/SongPage").then((m) => ({ default: m.SongPage })));
@@ -91,6 +92,8 @@ export function App() {
 
           <Route path="/podcasts">{() => <Spoken key="podcasts" kind="podcasts" />}</Route>
           <Route path="/audiobooks">{() => <Spoken key="audiobooks" kind="audiobooks" />}</Route>
+          <Route path="/podcasts/:name">{(p) => <ShowPage key={p.name} kind="podcasts" name={paramValue(p.name)} />}</Route>
+          <Route path="/audiobooks/:name">{(p) => <ShowPage key={p.name} kind="audiobooks" name={paramValue(p.name)} />}</Route>
 
           <Route path="/patterns">
             <Redirect to="/patterns/when" replace />

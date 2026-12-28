@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from "react";
-import { useSearchParams } from "wouter";
 import type { Period } from "../api/types";
 import { addDays, addMonths, daysBetween } from "./dates";
 import { fmtDayRange } from "./format";
+import { useAddressParams } from "./useAddressParams";
 
 export type Range = { from?: string; to?: string };
 
@@ -42,7 +42,7 @@ export function periodFor(range: Range, firstDay: string | null, today: string):
 }
 
 export function useRange() {
-  const [params, setParams] = useSearchParams();
+  const [params, change] = useAddressParams();
   const fromParam = params.get("from");
   const toParam = params.get("to");
   const range = useMemo<Range>(
@@ -51,19 +51,14 @@ export function useRange() {
   );
   const setRange = useCallback(
     (next: Range) =>
-      setParams(
-        (prev) => {
-          const out = new URLSearchParams(prev);
-          for (const key of ["from", "to"] as const) {
-            const value = next[key];
-            if (value) out.set(key, value);
-            else out.delete(key);
-          }
-          return out;
-        },
-        { replace: true },
-      ),
-    [setParams],
+      change((params) => {
+        for (const key of ["from", "to"] as const) {
+          const value = next[key];
+          if (value) params.set(key, value);
+          else params.delete(key);
+        }
+      }),
+    [change],
   );
   return { range, setRange };
 }
