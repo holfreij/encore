@@ -44,16 +44,25 @@ export function matchGenre(kind: SpokenKind, show: string, results: Found[]): st
   return genre((name) => plain(unbracketed(name)) === plain(unbracketed(show))) ?? genre((name) => sameBook(name, show));
 }
 
-/** Asks Apple's public catalogue, first the US store and then `country`'s. It sends the title and the store's country, so call it only when the owner asks. */
+async function search(fetchFn: typeof fetch, kind: SpokenKind, term: string, country: string): Promise<Found[]> {
+  const query = new URLSearchParams({ term, media: kind === "episode" ? "podcast" : "audiobook", country, lang: "en_us", limit: "10" });
+  const res = await fetchFn(`${SEARCH}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  // Not every country has a store, and the US one answered before it.
+  if (!res.ok && country !== "US") return [];
+  if (!res.ok) throw new Error(`Apple's catalogue answered ${res.status}`);
+  return ((await res.json()) as { results?: Found[] }).results ?? [];
+}
+
+/**
+ * Asks Apple's public catalogue, first the US store and then `country`'s. It sends the title and the store's country, so
+ * call it only when the owner asks. Apple finds nothing for a book with a long subtitle, so that is tried without it too.
+ */
 export async function lookUpGenre(fetchFn: typeof fetch, { kind, show, country }: Show & { country: string | null }): Promise<string | null> {
-  for (const store of new Set(["US", country ?? "US"])) {
-    const query = new URLSearchParams({ term: show, media: kind === "episode" ? "podcast" : "audiobook", country: store, lang: "en_us", limit: "10" });
-    const res = await fetchFn(`${SEARCH}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    // Not every country has a store, and the first one answered.
-    if (!res.ok && store !== "US") return null;
-    if (!res.ok) throw new Error(`Apple's catalogue answered ${res.status}`);
-    const genre = matchGenre(kind, show, ((await res.json()) as { results?: Found[] }).results ?? []);
-    if (genre) return genre;
-  }
+  const terms = new Set(kind === "audiobook" ? [show, withoutSubtitle(show)] : [show]);
+  for (const store of new Set(["US", country ?? "US"]))
+    for (const term of terms) {
+      const genre = matchGenre(kind, show, await search(fetchFn, kind, term, store));
+      if (genre) return genre;
+    }
   return null;
 }

@@ -47,6 +47,8 @@ describe("genres of shows and books", () => {
     expect(urls.map((u) => Object.fromEntries(u.searchParams))).toEqual(["US", "NL"].map((country) => ({ term: "Show", media: "podcast", country, lang: "en_us", limit: "10" })));
     const noStore = routeFetch(({ url }) => (url.includes("country=US") ? jsonResponse({ results: [] }) : jsonResponse({}, 400))).fn;
     expect(await lookUpGenre(noStore, { kind: "episode", show: "Show", country: "XX" })).toBeNull();
+    const short = routeFetch(({ url }) => jsonResponse({ results: new URL(url).searchParams.get("term") === "Road" ? [{ collectionName: "Road (Unabridged)", primaryGenreName: "Fiction" }] : [] })).fn;
+    expect(await lookUpGenre(short, { kind: "audiobook", show: "Road: The Bestselling Classic", country: null })).toBe("Fiction");
     urls.length = 0;
     expect(await lookUpGenre(fetchFn, { kind: "episode", show: "Show", country: null })).toBeNull();
     expect(urls).toHaveLength(1);
