@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { DEVICES } from "../db/schema";
 import { hours, iso, LISTEN, MS, MUSIC, musicWhere, periodExpr, rate, SKIP_KNOWN, SKIPPED, type Period, type Range } from "./common";
+import { spokenHours } from "./podcasts";
 import { topArtists, topTracks } from "./top";
 
 export function overview(db: Db, { range }: { range: Range }) {
@@ -36,6 +37,7 @@ export function overview(db: Db, { range }: { range: Range }) {
     shuffleRate: rate(row.shuffles ?? 0, row.shuffle_known ?? 0),
     firstPlayed: iso(row.first_ts),
     lastPlayed: iso(row.last_ts),
+    spoken: spokenHours(db, range),
     topArtist: topArtist ? { artist: topArtist.artist, imageUrl: topArtist.imageUrl, hours: topArtist.hours, listens: topArtist.listens } : null,
     topTrack: topTrack
       ? { songKey: topTrack.songKey, uri: topTrack.uri, name: topTrack.name, artist: topTrack.artist, albumArtUrl: topTrack.albumArtUrl, hours: topTrack.hours, listens: topTrack.listens }

@@ -9,6 +9,15 @@ export type SpotifyTrack = {
   album: { id: string; name: string; release_date?: string; images?: SpotifyImage[] };
 };
 
+/** A podcast episode. A chapter of an audiobook arrives in the same shape, with the book as its show. */
+export type SpotifyEpisode = {
+  id: string;
+  uri: string;
+  name: string;
+  duration_ms: number;
+  show?: { id: string; uri: string; name: string; total_episodes?: number | null };
+};
+
 /** A track inside an album listing: no album object. */
 export type SimplifiedTrack = { id: string; uri: string; name: string; track_number: number; artists: { id: string; name: string }[] };
 
@@ -39,9 +48,12 @@ export type PlaybackState = {
   progress_ms: number | null;
   is_playing: boolean;
   currently_playing_type: "track" | "episode" | "ad" | "unknown";
-  item: SpotifyTrack | null;
+  item: SpotifyTrack | SpotifyEpisode | null;
   context: SpotifyContext | null;
 };
+
+export const isTrackItem = (item: SpotifyTrack | SpotifyEpisode): item is SpotifyTrack => item.uri.startsWith("spotify:track:");
+export const isSpokenItem = (item: SpotifyTrack | SpotifyEpisode): item is SpotifyEpisode => /^spotify:(episode|chapter):/.test(item.uri);
 
 export type PlaybackQueue = { currently_playing: SpotifyTrack | null; queue: SpotifyTrack[] };
 

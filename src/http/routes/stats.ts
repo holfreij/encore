@@ -10,7 +10,7 @@ import { clock, devices, overview, timeSeries } from "../../analytics/overview";
 import { forgotten, onThisDay } from "../../analytics/recall";
 import { MOMENT_CLASSES, momentSplit, skipContext, skips } from "../../analytics/skips";
 import { search } from "../../analytics/search";
-import { podcasts } from "../../analytics/podcasts";
+import { audiobooks, podcasts } from "../../analytics/podcasts";
 import { weekMoments } from "../../analytics/moments";
 import { milestones, records, streaks } from "../../analytics/records";
 import { onRepeat } from "../../analytics/repeat";
@@ -117,6 +117,10 @@ export const statsRoutes = new Hono<Env>()
   .get("/podcasts", (c) => {
     const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
     return c.json(podcasts(c.var.deps.db, { range: range(q), limit: q.limit }));
+  })
+  .get("/audiobooks", (c) => {
+    const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
+    return c.json(audiobooks(c.var.deps.db, { range: range(q), limit: q.limit }));
   })
   .get("/timeseries", (c) => {
     const q = parse(ranged({ period }), c.req.query());

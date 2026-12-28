@@ -9,6 +9,7 @@ import { PlayerApi } from "../src/player/api";
 import { SpotifyAuth } from "../src/spotify/auth";
 import { SpotifyClient } from "../src/spotify/client";
 import type { PlaybackState } from "../src/spotify/types";
+import { importExport } from "../src/ingest/export/import";
 import { connectSpotify, jsonResponse, noContent, routeFetch, testConfig, testDb, uri, testSettings } from "./helpers";
 
 const STALE = 150_000;
@@ -133,6 +134,48 @@ describe("watcher state machine", () => {
     ]);
     expect(finished[0]).toMatchObject({ trackUri: A, skipped: null, reasonEnd: null, msPlayed: 15_000 });
   });
+
+  describe("podcasts and audiobooks", () => {
+    const MIN = 60_000;
+    const E = "spotify:episode:" + "e".repeat(22);
+    const talk = (progressMs: number, extra: Partial<Snapshot> = {}) => snap(E, progressMs, { durationMs: 60 * MIN, spoken: { kind: "episode", name: "Ep", show: "Show" }, ...extra });
+
+    test("a resumed episode counts the time since the last look, not everything before it", () => {
+      const first = step(null, talk(40 * MIN), 10 * MIN, STALE, 60_000);
+      expect(first.current).toMatchObject({ playedMs: 60_000, startedAt: 9 * MIN });
+      const next = step(first.current, talk(40 * MIN + 15_000), 10 * MIN + 15_000, STALE);
+      expect(step(next.current, null, 10 * MIN + 15_000, STALE).finished[0]).toMatchObject({ msPlayed: 75_000, reasonEnd: "endplay" });
+    });
+
+    test("one started from the beginning counts from its start", () => {
+      expect(step(null, talk(8_000), 10 * MIN, STALE, 60_000).current).toMatchObject({ playedMs: 8_000, startedAt: 10 * MIN - 8_000 });
+    });
+
+    test("one found paused, or by a watcher that just started, counts nothing yet", () => {
+      expect(step(null, talk(40 * MIN, { isPlaying: false }), 10 * MIN, STALE, 60_000).current?.playedMs).toBe(0);
+      expect(step(null, talk(40 * MIN), 10 * MIN, STALE).current?.playedMs).toBe(0);
+    });
+
+    test("resuming an episode after a song does not stretch or shorten either", () => {
+      const { finished, current } = run([
+        [0, snap(A, 0)],
+        [15_000, snap(A, 15_000)],
+        [30_000, talk(40 * MIN)],
+      ]);
+      expect(finished[0]).toMatchObject({ trackUri: A, msPlayed: 15_000 });
+      expect(current).toMatchObject({ trackUri: E, playedMs: 15_000 });
+    });
+
+    test("faster playback and seeking forward count time on the clock", () => {
+      const { finished } = run([
+        [0, talk(0)],
+        [15_000, talk(22_500)],
+        [30_000, talk(30 * MIN)],
+        [30_000, null],
+      ]);
+      expect(finished[0]!.msPlayed).toBe(30_000);
+    });
+  });
 });
 
 const state = (trackUri: string | null, progressMs: number, isPlaying = true): PlaybackState => ({
@@ -174,7 +217,7 @@ describe("watcher service", () => {
     expect(watcher.nextDelayMs()).toBe(config.watcherIdleMs);
     await watcher.tick();
     expect(watcher.nextDelayMs()).toBe(config.watcherActiveMs);
-    expect(calls.map((c) => c.url)).toEqual(["https://api.spotify.com/v1/me/player", "https://api.spotify.com/v1/me/player"]);
+    expect(calls.map((c) => c.url)).toEqual(Array(2).fill("https://api.spotify.com/v1/me/player?additional_types=track,episode"));
   });
 
   test("backs off on 429 and does not call Spotify while the gate is closed", async () => {
@@ -201,6 +244,51 @@ describe("watcher service", () => {
     const rows = db.all(sql`select track_uri, ms_played, skipped, shuffle, device, source, context_uri, reason_end from plays`);
     expect(rows).toEqual([{ track_uri: A, ms_played: 40_000, skipped: 1, shuffle: 1, device: "ios", source: "live", context_uri: "spotify:playlist:p", reason_end: "fwdbtn" }]);
     expect((getJobState(db, "watch")?.data as { current: Observation }).current.trackUri).toBe(B);
+  });
+
+  describe("podcasts and audiobooks", () => {
+    const id = (c: string) => c.repeat(22);
+    const talking = (item: { uri: string; name: string; show: { name: string; total_episodes: number | null } }, progressMs: number): PlaybackState => ({
+      ...state(null, progressMs),
+      currently_playing_type: "episode",
+      item: { id: item.uri.split(":")[2]!, uri: item.uri, name: item.name, duration_ms: 3_600_000, show: { id: id("s"), uri: `spotify:show:${id("s")}`, ...item.show } },
+      context: null,
+    });
+    const listen = async (item: Parameters<typeof talking>[0], prepare?: (db: ReturnType<typeof setup>["db"]) => void) => {
+      const { db, make, advance } = setup([jsonResponse(talking(item, 0)), jsonResponse(talking(item, 45_000)), noContent()]);
+      prepare?.(db);
+      const watcher = make();
+      await watcher.tick();
+      expect((await watcher.nowPlaying(60_000)).track).toBeNull();
+      advance(45_000);
+      await watcher.tick();
+      advance(1_000);
+      await watcher.tick();
+      return db.all(sql`select kind, track_uri, episode_uri, episode_name, show_name, ms_played, source from plays where source = 'live'`);
+    };
+    const chapter = { uri: `spotify:episode:${id("c")}`, name: "Chapter 1", show: { name: "Book", total_episodes: null } };
+
+    test("an episode is stored as a podcast play with its show", async () => {
+      const uri = `spotify:episode:${id("e")}`;
+      expect(await listen({ uri, name: "Ep 1", show: { name: "Show", total_episodes: 12 } })).toEqual([
+        { kind: "episode", track_uri: null, episode_uri: uri, episode_name: "Ep 1", show_name: "Show", ms_played: 46_000, source: "live" },
+      ]);
+    });
+
+    test("a show without an episode count is an audiobook", async () => {
+      expect(await listen(chapter)).toMatchObject([{ kind: "audiobook", episode_uri: chapter.uri, episode_name: "Chapter 1", show_name: "Book" }]);
+    });
+
+    test.each([
+      ["audiobook", { audiobook_title: "Book", audiobook_uri: `spotify:show:${id("b")}`, audiobook_chapter_uri: `spotify:episode:${id("d")}`, audiobook_chapter_title: "Chapter 0" }, 12],
+      ["episode", { episode_name: "Ep 0", episode_show_name: "Book", spotify_episode_uri: `spotify:episode:${id("d")}` }, null],
+    ])("what the export filed as %s decides over the guess", async (kind, fields, total) => {
+      const rows = await listen({ ...chapter, show: { name: "Book", total_episodes: total } }, (db) => {
+        const content = JSON.stringify([{ ts: "2001-01-01T00:00:00Z", ms_played: 60_000, ...fields }]);
+        expect(importExport(db, [{ name: "Streaming_History_Audio_2001.json", content }], { timezone: "UTC" }).inserted).toBe(1);
+      });
+      expect(rows).toMatchObject([{ kind }]);
+    });
   });
 
   test("now playing is served from the cache without another Spotify call", async () => {

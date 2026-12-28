@@ -182,7 +182,8 @@ export const useMilestones = (range: Range) => useQuery(ranged<Milestones>("/api
 
 export const useDecades = (range: Range) => useQuery(ranged<Decades>("/api/stats/decades", range));
 
-export const usePodcasts = (range: Range) => useQuery(ranged<Podcasts>("/api/stats/podcasts", range, { limit: 20 }));
+export type SpokenKind = "podcasts" | "audiobooks";
+export const useSpoken = (kind: SpokenKind, range: Range) => useQuery(ranged<Podcasts>(`/api/stats/${kind}`, range, { limit: 20 }));
 
 export const useDevices = (range: Range) => useQuery(ranged<Devices>("/api/stats/devices", range, { period: "year" }));
 

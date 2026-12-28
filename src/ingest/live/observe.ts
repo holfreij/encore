@@ -1,5 +1,9 @@
+import type { Spoken } from "./spoken";
+
 export type Snapshot = {
+  /** The item's URI: a track, or an episode or chapter when `spoken` is set. */
   trackUri: string;
+  spoken?: Spoken;
   durationMs: number;
   progressMs: number;
   isPlaying: boolean;
@@ -33,9 +37,14 @@ const END_MARGIN_MS = 5000;
 const SEEK_SLACK_MS = 2000;
 const BACKWARD_JUMP_MS = 5000;
 
-function begin(snap: Snapshot, now: number, reasonStart: string | null): Observation {
+/**
+ * A song seen for the first time was played from its start. A podcast or audiobook usually resumes where it was
+ * left, so it counts at most the time since the last look at the player.
+ */
+function begin(snap: Snapshot, now: number, reasonStart: string | null, sinceLastLookMs: number): Observation {
   const { progressMs, isPlaying, ...rest } = snap;
-  return { ...rest, startedAt: now - progressMs, lastSeenAt: now, lastProgressMs: progressMs, playedMs: progressMs, wasPlaying: isPlaying, reasonStart };
+  const playedMs = snap.spoken ? Math.min(progressMs, isPlaying ? sinceLastLookMs : 0) : progressMs;
+  return { ...rest, startedAt: now - playedMs, lastSeenAt: now, lastProgressMs: progressMs, playedMs, wasPlaying: isPlaying, reasonStart };
 }
 
 function close(obs: Observation, endPosition: number | null, endedAt: number, trackChanged: boolean): FinishedPlay {
@@ -56,9 +65,10 @@ function nextReasonStart(play: FinishedPlay): string | null {
   return play.reasonEnd === "trackdone" || play.reasonEnd === "fwdbtn" ? play.reasonEnd : null;
 }
 
-export function step(prev: Observation | null, snap: Snapshot | null, now: number, staleMs: number): StepResult {
-  if (!prev) return { current: snap ? begin(snap, now, null) : null, finished: [] };
+export function step(prev: Observation | null, snap: Snapshot | null, now: number, staleMs: number, sinceLastLookMs = 0): StepResult {
+  if (!prev) return { current: snap ? begin(snap, now, null, Math.min(sinceLastLookMs, staleMs)) : null, finished: [] };
   const elapsed = now - prev.lastSeenAt;
+  const gap = Math.min(elapsed, staleMs);
   const stale = elapsed > staleMs;
   const projected = prev.lastProgressMs + (prev.wasPlaying ? elapsed : 0);
 
@@ -68,10 +78,10 @@ export function step(prev: Observation | null, snap: Snapshot | null, now: numbe
   }
 
   if (snap.trackUri !== prev.trackUri) {
-    const nextStartedAt = now - snap.progressMs;
+    const nextStartedAt = begin(snap, now, null, gap).startedAt;
     const tail = prev.wasPlaying ? Math.min(Math.max(0, nextStartedAt - prev.lastSeenAt), elapsed) : 0;
     const play = stale ? close(prev, null, prev.lastSeenAt, true) : close(prev, prev.lastProgressMs + tail, prev.lastSeenAt + tail, true);
-    return { current: begin(snap, now, nextReasonStart(play)), finished: [play] };
+    return { current: begin(snap, now, nextReasonStart(play), gap), finished: [play] };
   }
 
   const delta = snap.progressMs - prev.lastProgressMs;
@@ -79,7 +89,7 @@ export function step(prev: Observation | null, snap: Snapshot | null, now: numbe
   const implausible = stale && (delta < 0 || delta > elapsed + SEEK_SLACK_MS);
   if (wrapped || implausible) {
     const play = implausible ? close(prev, null, prev.lastSeenAt, false) : close(prev, prev.durationMs, prev.lastSeenAt + (prev.durationMs - prev.lastProgressMs), false);
-    return { current: begin(snap, now, implausible ? null : "trackdone"), finished: [play] };
+    return { current: begin(snap, now, implausible ? null : "trackdone", gap), finished: [play] };
   }
 
   const { progressMs, isPlaying, ...latest } = snap;
@@ -89,7 +99,7 @@ export function step(prev: Observation | null, snap: Snapshot | null, now: numbe
       ...latest,
       lastSeenAt: now,
       lastProgressMs: progressMs,
-      playedMs: prev.playedMs + Math.min(Math.max(0, delta), elapsed + SEEK_SLACK_MS),
+      playedMs: prev.playedMs + Math.min(Math.max(0, delta), elapsed + (snap.spoken ? 0 : SEEK_SLACK_MS)),
       wasPlaying: isPlaying,
     },
     finished: [],

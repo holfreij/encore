@@ -4,9 +4,22 @@ import { hours, iso, playsWhere, type Range } from "./common";
 
 const EPISODE_MS = sql.raw("coalesce(p.ms_played, 0)");
 
+type Options = { range: Range; limit: number };
+
 /** Podcast listening: plays of kind `episode`, by show, and the latest episodes. */
-export function podcasts(db: Db, { range, limit }: { range: Range; limit: number }) {
-  const where = playsWhere("episode", range);
+export const podcasts = (db: Db, options: Options) => spoken(db, "episode", options);
+
+/** Audiobook listening in the same shape: a book is the show, a chapter the episode. */
+export const audiobooks = (db: Db, options: Options) => spoken(db, "audiobook", options);
+
+/** Hours of podcasts and audiobooks, which the music figures leave out. */
+export function spokenHours(db: Db, range: Range) {
+  const of = (kind: "episode" | "audiobook") => hours(db.all<{ ms: number | null }>(sql`select sum(${EPISODE_MS}) as ms from plays p where ${playsWhere(kind, range)}`)[0]?.ms ?? 0);
+  return { podcastHours: of("episode"), audiobookHours: of("audiobook") };
+}
+
+function spoken(db: Db, kind: "episode" | "audiobook", { range, limit }: Options) {
+  const where = playsWhere(kind, range);
   const shows = db.all<{ show: string | null; ms: number; plays: number; episodes: number; first_ts: number; last_ts: number }>(sql`
     select p.show_name as show, sum(${EPISODE_MS}) as ms, count(*) as plays, count(distinct coalesce(p.episode_uri, p.episode_name)) as episodes,
       min(p.ts) as first_ts, max(p.ts) as last_ts

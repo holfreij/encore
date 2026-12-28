@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { decades } from "../src/analytics/decades";
 import { comebacks, discovery, loyalty, monthDiscoveries, periodDiscovery } from "../src/analytics/discovery";
-import { podcasts } from "../src/analytics/podcasts";
+import { audiobooks, podcasts, spokenHours } from "../src/analytics/podcasts";
 import { currentStreak, milestones, records, recordsSetIn, streaks } from "../src/analytics/records";
 import { yearCompare } from "../src/analytics/years";
 import { recapFacts } from "../src/digest/facts";
@@ -276,6 +276,18 @@ describe("podcasts", () => {
     ]);
     expect(r.recent[0]).toEqual({ ts: "2026-01-07T10:00:00.000Z", day: "2026-01-07", show: "Show 2", episode: "e3", uri: "spotify:episode:e3", minutes: 30 });
     expect(podcasts(testDb(), { range: {}, limit: 10 })).toEqual({ hours: 0, plays: 0, shows: [], recent: [] });
+  });
+
+  test("audiobooks are kept apart from podcasts, with the book as the show", () => {
+    const d = testDb();
+    const spoken = (ts: string, kind: "episode" | "audiobook", show: string, name: string) =>
+      play(ts, null as unknown as string, HOUR, { kind, episodeUri: `spotify:episode:${name}`, episodeName: name, showName: show });
+    seed(d, TRACKS, [spoken("2026-01-05T10:00:00Z", "episode", "Show", "e1"), spoken("2026-01-06T10:00:00Z", "audiobook", "Book", "c1"), spoken("2026-01-07T10:00:00Z", "audiobook", "Book", "c2"), at("2026-01-07T12:00:00Z", A)]);
+
+    expect(audiobooks(d, { range: {}, limit: 10 }).shows).toMatchObject([{ show: "Book", hours: 2, episodes: 2 }]);
+    expect(podcasts(d, { range: {}, limit: 10 }).shows).toMatchObject([{ show: "Show", hours: 1 }]);
+    expect(spokenHours(d, {})).toEqual({ podcastHours: 1, audiobookHours: 2 });
+    expect(spokenHours(d, { to: "2026-01-05" })).toEqual({ podcastHours: 1, audiobookHours: 0 });
   });
 
   test("an episode played for a few seconds keeps those seconds, not rounded to zero minutes", () => {

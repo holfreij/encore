@@ -51,6 +51,7 @@ describe("overview", () => {
       listens: 3,
       uniqueTracks: 2,
       uniqueArtists: 2,
+      spoken: { podcastHours: 600 / 3600, audiobookHours: 0 },
       skipRate: 0.5,
       shuffleRate: 0.25,
       firstPlayed: "2026-01-05T10:00:00.000Z",

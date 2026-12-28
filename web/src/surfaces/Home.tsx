@@ -316,6 +316,34 @@ function RangeChart({ metric, range, firstDay }: { metric: Metric; range: Range;
   );
 }
 
+/** Music, podcasts and audiobooks together. The figures above it are music only. Nothing when only music was played. */
+function AllListening({ overview }: { overview: OverviewData }) {
+  const { podcastHours, audiobookHours } = overview.spoken;
+  if (podcastHours + audiobookHours === 0) return null;
+  const link = "text-primary underline-offset-2 hover:underline";
+  return (
+    <p className="mt-4 text-secondary text-pretty tabular">
+      {fmtHours(overview.hours + podcastHours + audiobookHours)} of listening in all: {fmtHours(overview.hours)} of music
+      {podcastHours > 0 && (
+        <>
+          {", "}
+          <AppLink to="/music/podcasts" className={link}>
+            {fmtHours(podcastHours)} of podcasts
+          </AppLink>
+        </>
+      )}
+      {audiobookHours > 0 && (
+        <>
+          {", "}
+          <AppLink to="/music/audiobooks" className={link}>
+            {fmtHours(audiobookHours)} of audiobooks
+          </AppLink>
+        </>
+      )}
+    </p>
+  );
+}
+
 /** The range's totals against the range before (when there is one), driving the chart of the range. */
 function RangeFigures({ range, overview, firstDay }: { range: Range; overview: UseQueryResult<OverviewData>; firstDay: string | null }) {
   const prev = previousRange(range);
@@ -342,6 +370,7 @@ function RangeFigures({ range, overview, firstDay }: { range: Range; overview: U
       <StatStrip items={figures(overview.data, compare)} value={metric} onChange={setMetric} label="Listening figures">
         <RangeChart metric={metric} range={range} firstDay={firstDay} />
       </StatStrip>
+      <AllListening overview={overview.data} />
     </div>
   );
 }

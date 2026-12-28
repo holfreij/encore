@@ -13,8 +13,9 @@ export function livePlayInput(play: FinishedPlay): PlayInput {
   return {
     dedupeKey: `live:${play.startedAt}:${play.trackUri}`,
     ts: play.endedAt,
-    kind: "track",
-    trackUri: play.trackUri,
+    ...(play.spoken
+      ? { kind: play.spoken.kind, trackUri: null, episodeUri: play.trackUri, episodeName: play.spoken.name, showName: play.spoken.show }
+      : { kind: "track" as const, trackUri: play.trackUri }),
     msPlayed: play.msPlayed,
     reasonStart: play.reasonStart,
     reasonEnd: play.reasonEnd,
