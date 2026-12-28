@@ -59,6 +59,7 @@ Runs live in memory: a restart ends them.
 
 ## Metric definitions
 
+- **How fresh**: `/api/stats/*` and `/api/entities/*` answer from the last result while the data behind it is unchanged. Imports, deleted or restored plays, aliases, tags and settings show at once; a play the watcher or the poll adds may take 15 minutes. `week`, `on-repeat`, `finds`, `podcasts`, `audiobooks` and `/api/history` are always current. The same lag holds for the songs `/api/living` says a refresh would add.
 - **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts`, `/api/stats/audiobooks` and the overview's `spoken`. `/api/history` can show them with `kind`.
 - **Play**: one row. Includes very short plays.
 - **Listen**: a music play with `ms_played >= 30000` (export and live rows) or any API row. The Spotify recently-played API only reports plays it counted, and it does not give `ms_played`.

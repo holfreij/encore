@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { PLAY_OUTCOMES } from "../../analytics/common";
 import { decades } from "../../analytics/decades";
@@ -9,6 +9,7 @@ import { history } from "../../analytics/history";
 import { clock, devices, overview, timeSeries } from "../../analytics/overview";
 import { forgotten, onThisDay } from "../../analytics/recall";
 import { MOMENT_CLASSES, momentSplit, skipContext, skips } from "../../analytics/skips";
+import { resultsOf } from "../../analytics/remember";
 import { search } from "../../analytics/search";
 import { audiobooks, podcasts } from "../../analytics/podcasts";
 import { weekMoments } from "../../analytics/moments";
@@ -49,7 +50,24 @@ function found<T>(value: T | null): T {
   return value;
 }
 
+/** Quick reads over recent days or few plays: always worked out anew, so they show the song that just ended. */
+const LIVE = ["/week", "/on-repeat", "/finds", "/podcasts", "/audiobooks"];
+
+/** Answers from the last result while the plays behind it are unchanged: an all-time figure reads every play, which takes seconds on a small server. */
+const remembered: MiddlewareHandler<Env> = async (c, next) => {
+  if (LIVE.some((path) => c.req.path.endsWith(`/stats${path}`))) return next();
+  const { db, settings, now } = c.var.deps;
+  const { timezone, weekendDays, homeCountry, historyStart, llm } = settings.get();
+  const url = new URL(c.req.url);
+  const key = JSON.stringify([url.pathname, url.search, localTime(now(), timezone).day, timezone, weekendDays, homeCountry, historyStart, llm.digestSlot.weekday]);
+  const found = resultsOf(db).look<string>(key, { now: now() });
+  if (found.hit) return c.body(found.value, 200, { "Content-Type": "application/json" });
+  await next();
+  if (c.res.status === 200) found.keep(await c.res.clone().text());
+};
+
 export const statsRoutes = new Hono<Env>()
+  .use(remembered)
   .get("/overview", (c) => c.json(overview(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
   .get("/week", (c) => {
     const { db, settings, now } = c.var.deps;
@@ -196,6 +214,7 @@ export const statsRoutes = new Hono<Env>()
   .get("/tags/energy", (c) => c.json(energyByHour(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })));
 
 export const entityRoutes = new Hono<Env>()
+  .use(remembered)
   .get("/artist", (c) => {
     const q = parse(ranged({ name: z.string().min(1), period }), c.req.query());
     const canonical = canonicalOf(c.var.deps.db, q.name);

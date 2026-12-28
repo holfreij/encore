@@ -65,14 +65,20 @@ export function history(db: Db, f: HistoryFilters) {
     parts.push(sql`(t.name like ${like} escape '\\' or t.artist like ${like} escape '\\' or t.album like ${like} escape '\\' or p.episode_name like ${like} escape '\\' or p.show_name like ${like} escape '\\')`);
   }
   const where = sql.join(parts, sql` and `);
-  const from = sql`${sql.raw(f.trash ? "play_trash" : "plays")} p left join tracks t on t.uri = p.track_uri`;
+  const table = sql.raw(f.trash ? "play_trash" : "plays");
+  const from = sql`${table} p left join tracks t on t.uri = p.track_uri`;
+  // Only these read the song; for the rest the count can leave it out (the join neither drops nor doubles a play).
+  const readsSong = Boolean(f.artist || f.songKey || f.outcomes?.length || f.q);
+  // Without a narrowing filter the newest plays come straight off the time index. `+` keeps SQLite from sorting every play of the kind.
+  const narrowed = readsSong || Boolean(f.uri || f.device || f.country || f.source || f.range.from || f.range.to);
+  const listed = narrowed ? where : sql`+${where}`;
   const rows = db.all<Row>(sql`
     select p.id, p.ts, p.day, p.hour, p.kind, coalesce(p.track_uri, p.episode_uri) as uri, t.song_key,
       coalesce(t.name, p.episode_name) as name, coalesce(t.artist, p.show_name) as artist, t.album, t.album_art_url,
       p.ms_played, case when p.kind = 'track' then ${OUTCOME} end as outcome, p.shuffle, p.reason_start, p.reason_end, p.device, p.conn_country, p.source,
       ${sql.raw(f.trash ? "p.trashed_at" : "null")} as trashed_at
-    from ${from} where ${where} order by p.ts desc, p.id desc limit ${f.limit} offset ${f.offset}`);
-  const total = db.all<{ n: number }>(sql`select count(*) as n from ${from} where ${where}`)[0]!.n;
+    from ${from} where ${listed} order by p.ts desc, p.id desc limit ${f.limit} offset ${f.offset}`);
+  const total = db.all<{ n: number }>(sql`select count(*) as n from ${readsSong ? from : sql`${table} p`} where ${where}`)[0]!.n;
   return {
     total,
     limit: f.limit,

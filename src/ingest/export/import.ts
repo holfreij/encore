@@ -1,5 +1,5 @@
 import { and, between, eq, inArray, sql } from "drizzle-orm";
-import type { Db, DbOrTx } from "../../db/client";
+import { refreshPlannerStats, type Db, type DbOrTx } from "../../db/client";
 import { plays, playTombstones, playTrash } from "../../db/schema";
 import { setJobState } from "../../jobs/state";
 import { localTime } from "../../plays/localTime";
@@ -161,6 +161,8 @@ export function importExport(db: Db, input: ExportFile[], window: HistoryWindow,
     const fresh = keepDeleted(tx, kept, window.timezone);
     return { inserted: insertPlays(tx, fresh.rows, window), apiPlaysRemoved: removed, deleted: fresh.deleted };
   });
+
+  refreshPlannerStats(db);
 
   const result: ImportResult = {
     files: parsedFiles.map((f) => ({ name: f.name, kind: f.kind, rows: f.entries.length, invalid: f.invalid })),

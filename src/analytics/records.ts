@@ -133,11 +133,13 @@ export type Milestone =
 /** Every threshold crossed on a day in the range, newest first: a song's 10th listen, an artist's 50th hour, the 1000th hour overall. */
 export function milestones(db: Db, { range, limit }: { range: Range; limit: number }): { thresholds: typeof MILESTONES; items: Milestone[] } {
   const inRange = (day: string) => (!range.from || day >= range.from) && (!range.to || day <= range.to);
+  // What crosses a threshold in the range was played in it, so the rest need no counting.
+  const playedInRange = (key: string) => (range.from || range.to ? sql`${sql.raw(key)} in (select ${sql.raw(key)} from ${MUSIC} where ${musicWhere(range)})` : undefined);
   const songs = db.all<{ n: number; day: string; ts: number; song_key: string; uri: string; name: string; artist: string; album_art_url: string | null }>(sql`
     with th as (${values(MILESTONES.songListens)})
     select x.* from (
       select row_number() over (partition by t.song_key order by p.ts, p.id) as n, p.day, p.ts, t.song_key, t.uri, t.name, t.artist, t.album_art_url
-      from ${MUSIC} where ${musicWhere({})} and ${LISTEN}) x
+      from ${MUSIC} where ${musicWhere({}, playedInRange("t.song_key"))} and ${LISTEN}) x
     where x.n in (select n from th)`);
   const crossings = (partition: string) =>
     db.all<{ n: number; day: string; ts: number; artist: string | null }>(sql`
@@ -145,7 +147,7 @@ export function milestones(db: Db, { range, limit }: { range: Range; limit: numb
       x as materialized (
         select p.day, p.ts, ${partition ? sql`t.artist` : sql`null`} as artist,
           sum(${MS}) over (${sql.raw(partition)} order by p.ts, p.id rows unbounded preceding) as cum, ${MS} as ms
-        from ${MUSIC} where ${musicWhere({})})
+        from ${MUSIC} where ${musicWhere({}, partition ? playedInRange("t.artist") : undefined)})
       select th.n, x.day, x.ts, x.artist from x join th on x.cum >= th.n * ${HOUR_MS} and x.cum - x.ms < th.n * ${HOUR_MS}`);
   const items: (Milestone & { ts: number })[] = [
     ...songs.map((s) => ({
