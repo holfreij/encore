@@ -4,6 +4,7 @@ import type { Devices, Trip } from "../api/types";
 import { songPath } from "../app/paths";
 import { RateMeter } from "../charts/RateMeter";
 import { countryName, DEVICE_LABELS, fmtCompact, fmtDayRange, fmtHours, fmtInt, fmtPct } from "../lib/format";
+import { nameArt, nameKey, namePath, useListening, WORDS, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { cx } from "../ui/cx";
 import { Icon } from "../ui/Icon";
@@ -39,6 +40,16 @@ function TripDetail({ trip }: { trip: Trip }) {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {trip.topNames && trip.topNames.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="font-medium text-secondary">Most played</h3>
+          <RowList label={`Most played on the trip to ${trip.countries.map((c) => countryName(c.country)).join(", ")}`}>
+            {trip.topNames.map((n) => (
+              <Row key={nameKey(n)} to={namePath(n)} title={n.artist} art={{ src: n.imageUrl, kind: nameArt(n) }} value={fmtHours(n.hours)} />
+            ))}
+          </RowList>
         </div>
       )}
       {trip.topTracks.length > 0 && (
@@ -97,8 +108,8 @@ function TripRow({ trip, home, open, first, onToggle }: { trip: Trip; home: stri
   );
 }
 
-function Trips({ range }: { range: Range }) {
-  const q = useTrips(range);
+function Trips({ range, of }: { range: Range; of: Listening }) {
+  const q = useTrips(range, of);
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data)
@@ -115,7 +126,7 @@ function Trips({ range }: { range: Range }) {
       <EmptyState
         size="section"
         icon={GlobeHemisphereWestIcon}
-        title="No trips in this range"
+        title={of === "music" || of === "all" ? "No trips in this range" : `No trips with ${WORDS[of].what} in this range`}
         description={`A trip is 5 or more plays in a row from outside ${home}. Plays logged from the Spotify API carry no country, so recent travel shows after the next export.`}
         action={<RangePicker />}
       />
@@ -173,14 +184,14 @@ function DeviceSection({ q }: { q: ReturnType<typeof useDevices> }) {
 }
 
 /** Devices count every play, so an empty device list means the range itself is empty. */
-function PlacesView({ range }: { range: Range }) {
-  const devices = useDevices(range);
+function PlacesView({ range, of }: { range: Range; of: Listening }) {
+  const devices = useDevices(range, of);
   if (devices.data?.totals.length === 0)
     return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see your trips and devices." action={<RangePicker />} />;
   return (
     <div className={SIDE_COLUMNS}>
       <Section title="Trips">
-        <Trips range={range} />
+        <Trips range={range} of={of} />
       </Section>
       <DeviceSection q={devices} />
     </div>
@@ -189,9 +200,10 @@ function PlacesView({ range }: { range: Range }) {
 
 export function Places(): ReactNode {
   const { range } = useRange();
+  const [of] = useListening();
   return (
     <PatternsFrame icon={GlobeHemisphereWestIcon} firstUse="Once plays come in, this shows your trips abroad and the devices you listen on.">
-      <PlacesView range={range} />
+      <PlacesView range={range} of={of} />
     </PatternsFrame>
   );
 }

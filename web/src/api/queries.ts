@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { DEFAULT_TIMEZONE } from "../lib/dates";
+import type { Listening } from "../lib/listening";
 import type { Range } from "../lib/range";
 import { ApiError, get } from "./client";
 
@@ -63,6 +64,7 @@ import type {
   MonthDiscoveries,
   Podcasts,
   ShowPage,
+  NameStats,
   Records,
   Streaks,
   Eras,
@@ -102,6 +104,9 @@ const ranged = <T>(path: string, range: Range, extra: Record<string, string | nu
   placeholderData: keepPreviousData,
 });
 
+/** The `of` of a request: music is the server's default. */
+const only = (of: Listening) => (of === "music" ? undefined : of);
+
 export const useSession = () => useQuery({ queryKey: ["session"], queryFn: () => get<Session>("/api/auth/session"), staleTime: Infinity });
 
 export const useStatus = () => useQuery({ queryKey: ["status"], queryFn: () => get<Status>("/api/status"), refetchInterval: 60_000 });
@@ -138,9 +143,12 @@ export const useTopPages = <K extends TopKind>(kind: K, range: Range, sort: TopS
     placeholderData: keepPreviousData,
   });
 
-export const useEras = (range: Range, limit: number) => useQuery(ranged<Eras>("/api/stats/eras", range, { limit }));
+export const useEras = (range: Range, limit: number, of: Listening = "music") => useQuery(ranged<Eras>("/api/stats/eras", range, { limit, of: only(of) }));
 
-export const useClock = (range: Range) => useQuery(ranged<Clock>("/api/stats/clock", range));
+export const useTopNames = (of: Listening, range: Range, limit: number, at: { weekday?: number; hour?: number } = {}) =>
+  useQuery(ranged<{ items: NameStats[] }>("/api/stats/top/names", range, { of: only(of), limit, ...at }));
+
+export const useClock = (range: Range, of: Listening = "music") => useQuery(ranged<Clock>("/api/stats/clock", range, { of: only(of) }));
 
 export const useSkips = (range: Range) => useQuery(ranged<Skips>("/api/stats/skips", range, { limit: 100 }));
 
@@ -151,7 +159,7 @@ export const useForgotten = (days: number) =>
 
 export const useOnThisDay = () => useQuery({ queryKey: ["on-this-day"], queryFn: () => get<OnThisDay>("/api/stats/on-this-day", { limit: 3 }) });
 
-export const useTrips = (range: Range) => useQuery(ranged<Trips>("/api/stats/trips", range, { topTracks: 5 }));
+export const useTrips = (range: Range, of: Listening = "music") => useQuery(ranged<Trips>("/api/stats/trips", range, { topTracks: 5, of: only(of) }));
 
 export const useMoments = () => useQuery({ queryKey: ["moments"], queryFn: () => get<{ items: Moment[] }>("/api/stats/moments"), refetchInterval: 5 * 60_000 });
 
@@ -161,25 +169,25 @@ export const useOnRepeat = (limit: number) => useQuery({ queryKey: ["on-repeat",
 export const useRecentPlays = (limit: number) =>
   useQuery({ queryKey: ["history", "recent", limit], queryFn: () => get<History>("/api/history", { limit }), refetchInterval: 30_000 });
 
-export const useDiscovery = (range: Range) => useQuery(ranged<Discovery>("/api/stats/discovery", range));
+export const useDiscovery = (range: Range, of: Listening = "music") => useQuery(ranged<Discovery>("/api/stats/discovery", range, { of: only(of) }));
 
-export const useMonthDiscoveries = (month: string | null) =>
+export const useMonthDiscoveries = (month: string | null, of: Listening = "music") =>
   useQuery({
-    queryKey: ["discovery", "month", month],
-    queryFn: () => get<MonthDiscoveries>("/api/stats/discovery/month", { month: month!, limit: 10 }),
+    queryKey: ["discovery", "month", month, of],
+    queryFn: () => get<MonthDiscoveries>("/api/stats/discovery/month", { month: month!, limit: 10, of: only(of) }),
     enabled: month !== null,
     placeholderData: keepPreviousData,
   });
 
-export const useComebacks = (range: Range) => useQuery(ranged<Comebacks>("/api/stats/comebacks", range, { limit: 10 }));
+export const useComebacks = (range: Range, of: Listening = "music") => useQuery(ranged<Comebacks>("/api/stats/comebacks", range, { limit: 10, of: only(of) }));
 
-export const useLoyalty = (range: Range) => useQuery(ranged<Loyalty>("/api/stats/loyalty", range, { limit: 10 }));
+export const useLoyalty = (range: Range, of: Listening = "music") => useQuery(ranged<Loyalty>("/api/stats/loyalty", range, { limit: 10, of: only(of) }));
 
-export const useStreaks = (range: Range) => useQuery(ranged<Streaks>("/api/stats/streaks", range, { limit: 5 }));
+export const useStreaks = (range: Range, of: Listening = "music") => useQuery(ranged<Streaks>("/api/stats/streaks", range, { limit: 5, of: only(of) }));
 
-export const useRecords = (range: Range) => useQuery(ranged<Records>("/api/stats/records", range));
+export const useRecords = (range: Range, of: Listening = "music") => useQuery(ranged<Records>("/api/stats/records", range, { of: only(of) }));
 
-export const useMilestones = (range: Range) => useQuery(ranged<Milestones>("/api/stats/milestones", range, { limit: 12 }));
+export const useMilestones = (range: Range, of: Listening = "music") => useQuery(ranged<Milestones>("/api/stats/milestones", range, { limit: 12, of: only(of) }));
 
 export const useDecades = (range: Range) => useQuery(ranged<Decades>("/api/stats/decades", range));
 
@@ -189,7 +197,7 @@ export const useSpoken = (kind: SpokenKind, range: Range) => useQuery(ranged<Pod
 export const useShowPage = (kind: SpokenKind, name: string, range: Range, period: Period) =>
   useQuery(ranged<ShowPage>("/api/entities/show", range, { kind: kind === "podcasts" ? "episode" : "audiobook", name, period }));
 
-export const useDevices = (range: Range) => useQuery(ranged<Devices>("/api/stats/devices", range, { period: "year" }));
+export const useDevices = (range: Range, of: Listening = "music") => useQuery(ranged<Devices>("/api/stats/devices", range, { period: "year", of: only(of) }));
 
 /** Only the count is read: how many played songs have no tags yet. */
 export const usePendingTags = () => useQuery({ queryKey: ["tags", "pending"], queryFn: () => get<PendingTags>("/api/tags/pending", { limit: 1 }) });
@@ -389,10 +397,10 @@ export const useOnboarding = () => useQuery({ queryKey: ["onboarding"], queryFn:
 
 // More stats (November 2026)
 
-export const useCalendar = (year: number | null) =>
-  useQuery({ queryKey: ["/api/stats/calendar", year], queryFn: () => get<ListeningCalendar>("/api/stats/calendar", { year: year ?? undefined }), placeholderData: keepPreviousData });
+export const useCalendar = (year: number | null, of: Listening = "music") =>
+  useQuery({ queryKey: ["/api/stats/calendar", year, of], queryFn: () => get<ListeningCalendar>("/api/stats/calendar", { year: year ?? undefined, of: only(of) }), placeholderData: keepPreviousData });
 
-export const useSessionHabits = (range: Range) => useQuery(ranged<SessionHabits>("/api/stats/sessions", range));
+export const useSessionHabits = (range: Range, of: Listening = "music") => useQuery(ranged<SessionHabits>("/api/stats/sessions", range, { of: only(of) }));
 export const usePlayStarts = (range: Range) => useQuery(ranged<PlayStarts>("/api/stats/starts", range));
 
 export const useVariety = (range: Range) => useQuery(ranged<Variety>("/api/stats/variety", range));

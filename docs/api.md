@@ -60,7 +60,7 @@ Runs live in memory: a restart ends them.
 ## Metric definitions
 
 - **How fresh**: `/api/stats/*` and `/api/entities/*` answer from the last result while the data behind it is unchanged. Imports, deleted or restored plays, aliases, tags and settings show at once; a play the watcher or the poll adds may take 15 minutes. `week`, `on-repeat`, `finds`, `podcasts`, `audiobooks`, `/api/entities/show` and `/api/history` are always current. The same lag holds for the songs `/api/living` says a refresh would add. Those and `forgotten`, which count days back from now, move on every hour.
-- **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts`, `/api/stats/audiobooks`, `/api/entities/show` and the overview's `spoken`. `/api/history` can show them with `kind`.
+- **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts`, `/api/stats/audiobooks`, `/api/entities/show`, the overview's `spoken` and the figures that take `of`. `/api/history` can show them with `kind`.
 - **Play**: one row. Includes very short plays.
 - **Listen**: a music play with `ms_played >= 30000` (export and live rows) or any API row. The Spotify recently-played API only reports plays it counted, and it does not give `ms_played`.
 - **Hours**: sum of `ms_played`. API rows have no `ms_played`, so they count the track's full `duration_ms` once known (from the poll itself or enrichment), else 0.
@@ -521,6 +521,22 @@ Rows that fail validation are counted in `invalid` and skipped. A file that is n
 ## Stats
 
 All under `/api/stats`. All accept `from`/`to` unless noted.
+
+**What is counted.** `clock`, `devices`, `eras`, `discovery`, `discovery/month`, `comebacks`, `loyalty`, `streaks`, `records`, `milestones`, `trips`, `calendar`, `sessions` and `top/names` take `of`: `music` (default), `podcasts`, `audiobooks` or `all`. With `music` they answer as described below. Otherwise:
+
+- `artist` holds an artist, a show or a book, and `medium` (`music`, `podcast`, `audiobook`) says which. Shows and books have no image. `newArtists` counts names, `newSongs` and `songs` count songs, episodes and chapters.
+- `discovery`: `newHours` and `newShare` are of names first heard that month, because nearly every episode is new. `discovery/month` gives `songs: []`.
+- `records.songDay` and song milestones exist for `music` and `all` only.
+- `trips` are found in all plays whatever `of` is. A trip then counts only the chosen plays, lists `topNames` (`artist`, `medium`, `imageUrl`, `plays`, `hours`) instead of `topTracks`, and is left out when it has none.
+- Shows and books with under 5 minutes in all never count.
+
+### `GET /api/stats/top/names`
+
+The names listened to most, by hours. Params: `of`, `limit` (1-200, default 50), `weekday` (1-7), `hour` (0-23).
+
+```json
+{ "items": [{ "artist": "Show", "medium": "podcast", "imageUrl": null, "hours": 12.5, "plays": 30, "listens": 28, "items": 25 }] }
+```
 
 ### `GET /api/stats/overview`
 

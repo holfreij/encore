@@ -36,7 +36,7 @@ One Bun process (`src/main.ts`) serves the API and the built UI and runs the job
 
 `dedupeKey` makes every insert idempotent: an existing row is left as it is, so fixing how a row is parsed does not repair rows already stored. Deleted plays leave a tombstone that blocks them from every source. `day`, `hour` and `weekday` are stored in the owner's time zone at insert.
 
-**Kinds.** `plays.kind` is `track`, `episode`, `audiobook` or the legacy `video`. Only tracks have a `track_uri` and a row in `tracks`; episodes and chapters carry `episode_uri`, `episode_name` and `show_name` (the book's title for an audiobook) on the play itself. Music statistics join `tracks` through `MUSIC` and `musicWhere` in `src/analytics/common.ts`, so they leave spoken audio out. Spoken audio is in `src/analytics/podcasts.ts`.
+**Kinds.** `plays.kind` is `track`, `episode`, `audiobook` or the legacy `video`. Only tracks have a `track_uri` and a row in `tracks`; episodes and chapters carry `episode_uri`, `episode_name` and `show_name` (the book's title for an audiobook) on the play itself. Music statistics join `tracks` through `MUSIC` and `musicWhere` in `src/analytics/common.ts`, so they leave spoken audio out. Spoken audio is in `src/analytics/podcasts.ts`. Figures on the Patterns pages take `of` (music, podcasts, audiobooks or all) and read their plays through `source(of)` in `src/analytics/listening.ts`.
 
 **Audiobooks look like podcasts.** Both the export and the player write a book as `spotify:show:` with `spotify:episode:` chapters. The export tells them apart by its `audiobook_*` fields; live, `src/ingest/live/spoken.ts` decides from the history, then from a missing episode count. That last rule rests on one captured response from 2024.
 

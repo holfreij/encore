@@ -2,14 +2,15 @@ import { useSessionHabits } from "../../api/queries";
 import { FactRow, InlineColumns } from "../../charts/Inline";
 import { fmtDay, fmtHour, fmtOne } from "../../lib/format";
 import { fmtMinutes, plural } from "../../lib/insights";
+import { WORDS, type Listening } from "../../lib/listening";
 import type { Range } from "../../lib/range";
 import { cx } from "../../ui/cx";
 import { Section, dimWhile } from "../../ui/Page";
 import { Skeleton } from "../../ui/Skeleton";
 import { ErrorState } from "../../ui/States";
 
-export function SessionsSection({ range }: { range: Range }) {
-  const q = useSessionHabits(range);
+export function SessionsSection({ range, of }: { range: Range; of: Listening }) {
+  const q = useSessionHabits(range, of);
   if (q.data && q.data.count === 0) return null;
   return (
     <Section title="Sessions" description={q.data && `A session ends after ${q.data.gapMinutes} minutes with nothing playing.`} labelledBy="when-sessions">
@@ -26,7 +27,7 @@ export function SessionsSection({ range }: { range: Range }) {
           <FactRow label="Average length" figure={fmtMinutes(q.data.averageMinutes ?? 0)}>
             <span className="text-secondary">{plural(q.data.count, "session", "sessions")}</span>
           </FactRow>
-          <FactRow label="A day with music" figure={`${fmtOne(q.data.perDay ?? 0)} sessions`}>
+          <FactRow label={`A day with ${WORDS[of].what}`} figure={`${fmtOne(q.data.perDay ?? 0)} sessions`}>
             <span className="text-secondary">Over {plural(q.data.days, "day", "days")}</span>
           </FactRow>
           {q.data.usualStart !== null && (

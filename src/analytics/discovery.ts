@@ -1,6 +1,7 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { hours, LISTEN, MS, MUSIC, musicWhere, rate, type Range, songStatsSql, songWithStats, type SongRow, withArtistImages } from "./common";
+import { type Listening, named, source } from "./listening";
 
 const HOUR_MS = 3_600_000;
 
@@ -8,7 +9,18 @@ const HOUR_MS = 3_600_000;
 const FIRST_SONG = sql`select t.song_key as song_key, min(p.day) as first_day from ${MUSIC} where ${musicWhere({})} group by t.song_key`;
 const FIRST_ARTIST = sql`select t.artist as artist, min(p.day) as first_day from ${MUSIC} where ${musicWhere({})} group by t.artist`;
 
-const firstDay = (db: Db): string | null => db.all<{ day: string | null }>(sql`select min(p.day) as day from plays p where ${musicWhere({})}`)[0]?.day ?? null;
+const firstDay = (db: Db, of: Listening = "music"): string | null => {
+  if (of === "music") return db.all<{ day: string | null }>(sql`select min(p.day) as day from plays p where ${musicWhere({})}`)[0]?.day ?? null;
+  const s = source(of);
+  return db.all<{ day: string | null }>(sql`select min(p.day) as day from ${s.from} where ${s.where({})}`)[0]?.day ?? null;
+};
+
+/** The day each item or name was first played, all time. */
+function firsts(of: Listening) {
+  const s = source(of);
+  const first = (key: SQL) => sql`select ${key} as key, min(p.day) as first_day from ${s.from} where ${s.where({})} group by 1`;
+  return { items: first(s.item), names: first(s.name) };
+}
 
 const monthOf = (day: string) => day.slice(0, 7);
 
@@ -19,22 +31,25 @@ function lastOfMonth(month: string): string {
 
 /**
  * New artists and songs per month (first played that month, all time) and the share of the month's hours spent on songs
- * first heard that month. The month the history starts in is left out: everything in it is new.
+ * first heard that month. Outside music nearly every episode is new, so there the share is of new shows, books and
+ * artists. The month the history starts in is left out: everything in it is new.
  */
-export function discovery(db: Db, { range }: { range: Range }) {
-  const start = firstDay(db);
+export function discovery(db: Db, { range, of = "music" }: { range: Range; of?: Listening }) {
+  const start = firstDay(db, of);
   if (!start) return { historyStart: null, months: [], totals: { hours: 0, newHours: 0, newShare: null, newArtists: 0, newSongs: 0 } };
+  const s = source(of);
+  const { items, names } = firsts(of);
   const listened = db.all<{ month: string; ms: number; new_ms: number }>(sql`
-    with first_song as (${FIRST_SONG})
+    with first as (${of === "music" ? items : names})
     select substr(p.day, 1, 7) as month, sum(${MS}) as ms,
-      sum(case when substr(fs.first_day, 1, 7) = substr(p.day, 1, 7) then ${MS} else 0 end) as new_ms
-    from ${MUSIC} join first_song fs on fs.song_key = t.song_key
-    where ${musicWhere(range)} and substr(p.day, 1, 7) > ${monthOf(start)}
+      sum(case when substr(first.first_day, 1, 7) = substr(p.day, 1, 7) then ${MS} else 0 end) as new_ms
+    from ${s.from} join first on first.key = ${of === "music" ? s.item : s.name}
+    where ${s.where(range)} and substr(p.day, 1, 7) > ${monthOf(start)}
     group by month order by month`);
-  const count = (first: typeof FIRST_SONG) =>
+  const count = (first: SQL) =>
     new Map(db.all<{ month: string; n: number }>(sql`select substr(first_day, 1, 7) as month, count(*) as n from (${first}) group by month`).map((r) => [r.month, r.n]));
-  const songs = count(FIRST_SONG);
-  const artists = count(FIRST_ARTIST);
+  const songs = count(items);
+  const artists = count(names);
   const months = listened.map((m) => ({
     month: m.month,
     hours: hours(m.ms),
@@ -59,8 +74,9 @@ export function discovery(db: Db, { range }: { range: Range }) {
 }
 
 /** The artists and songs first played in one month, by their hours that month, with what they came to since. */
-export function monthDiscoveries(db: Db, { month, limit }: { month: string; limit: number }) {
+export function monthDiscoveries(db: Db, { month, limit, of = "music" }: { month: string; limit: number; of?: Listening }) {
   const span = { from: `${month}-01`, to: lastOfMonth(month) };
+  if (of !== "music") return { month, artists: monthNames(db, { span, limit, of }), songs: [] };
   const songs = db.all<SongRow & { first_day: string; ms_since: number; listens_since: number }>(sql`
     with first_song as (${FIRST_SONG}),
     since as (select t.song_key, sum(${MS}) as ms_since, sum(${LISTEN}) as listens_since from ${MUSIC} where ${musicWhere({ from: span.from })} group by t.song_key)
@@ -87,6 +103,22 @@ export function monthDiscoveries(db: Db, { month, limit }: { month: string; limi
   };
 }
 
+/** The artists, shows and books first played in a month, as `monthDiscoveries` gives artists; `songs` counts episodes and chapters too. */
+function monthNames(db: Db, { span, limit, of }: { span: { from: string; to: string }; limit: number; of: Listening }) {
+  const s = source(of);
+  const rows = db.all<{ artist: string; first_day: string; ms: number; listens: number; songs: number; ms_since: number }>(sql`
+    with first as (${firsts(of).names})
+    select ${s.name} as artist, first.first_day, sum(case when p.day <= ${span.to} then ${MS} else 0 end) as ms, sum(p.day <= ${span.to} and ${LISTEN}) as listens,
+      count(distinct case when p.day <= ${span.to} then ${s.item} end) as songs, sum(${MS}) as ms_since
+    from ${s.from} join first on first.key = ${s.name} and first.first_day between ${span.from} and ${span.to}
+    where ${s.where({ from: span.from })} group by 1 order by ms desc, artist limit ${limit}`);
+  return named(
+    db,
+    of,
+    rows.map((a) => ({ artist: a.artist, firstDay: a.first_day, hours: hours(a.ms), listens: a.listens, songs: a.songs, hoursSince: hours(a.ms_since) })),
+  );
+}
+
 /**
  * A comeback: an artist with `beforeHours` or more, then `gapMonths` or more active months (months with `activeMonthHours`
  * of any listening) each under `floorHours` of that artist, then a month at or over the floor and `sinceHours` from it on.
@@ -96,13 +128,14 @@ export const COMEBACK = { gapMonths: 6, floorHours: 0.25, beforeHours: 3, sinceH
 
 type ArtistMonth = { artist: string; month: string; ms: number; first_day: string; last_day: string };
 
-export function comebacks(db: Db, { range, limit }: { range: Range; limit: number }) {
+export function comebacks(db: Db, { range, limit, of = "music" }: { range: Range; limit: number; of?: Listening }) {
+  const s = source(of);
   const rows = db.all<ArtistMonth>(sql`
-    select t.artist, substr(p.day, 1, 7) as month, sum(${MS}) as ms, min(p.day) as first_day, max(p.day) as last_day
-    from ${MUSIC} where ${musicWhere({})} group by t.artist, month order by t.artist, month`);
+    select ${s.name} as artist, substr(p.day, 1, 7) as month, sum(${MS}) as ms, min(p.day) as first_day, max(p.day) as last_day
+    from ${s.from} where ${s.where({})} group by 1, month order by 1, month`);
   const active = new Set(
     db
-      .all<{ month: string }>(sql`select substr(p.day, 1, 7) as month from ${MUSIC} where ${musicWhere({})} group by month having sum(${MS}) >= ${COMEBACK.activeMonthHours * HOUR_MS}`)
+      .all<{ month: string }>(sql`select substr(p.day, 1, 7) as month from ${s.from} where ${s.where({})} group by month having sum(${MS}) >= ${COMEBACK.activeMonthHours * HOUR_MS}`)
       .map((r) => r.month),
   );
   const months = [...active].sort();
@@ -110,7 +143,7 @@ export function comebacks(db: Db, { range, limit }: { range: Range; limit: numbe
   for (const r of rows) byArtist.set(r.artist, [...(byArtist.get(r.artist) ?? []), r]);
   const found: { artist: string; lastBefore: string; returned: string; gapMonths: number; hoursBefore: number; hoursSince: number }[] = [];
   for (const [artist, own] of byArtist) {
-    const total = own.reduce((s, m) => s + m.ms, 0);
+    const total = own.reduce((sum, m) => sum + m.ms, 0);
     let before = 0;
     let beforeGap = 0;
     let last: ArtistMonth | null = null;
@@ -132,17 +165,18 @@ export function comebacks(db: Db, { range, limit }: { range: Range; limit: numbe
   inRange.sort((a, b) => b.returned.localeCompare(a.returned) || b.hoursSince - a.hoursSince);
   return {
     rules: COMEBACK,
-    items: withArtistImages(db, inRange.slice(0, limit)).map((c) => ({ ...c, gapDays: Math.round((Date.parse(c.returned) - Date.parse(c.lastBefore)) / 86_400_000) })),
+    items: named(db, of, inRange.slice(0, limit)).map((c) => ({ ...c, gapDays: Math.round((Date.parse(c.returned) - Date.parse(c.lastBefore)) / 86_400_000) })),
   };
 }
 
 /** A loyal year: one with `floorHours` or more of the artist. Artists need `minYears` loyal years to be listed. */
 export const LOYALTY = { floorHours: 2, minYears: 2 } as const;
 
-export function loyalty(db: Db, { range, limit }: { range: Range; limit: number }) {
+export function loyalty(db: Db, { range, limit, of = "music" }: { range: Range; limit: number; of?: Listening }) {
+  const s = source(of);
   const rows = db.all<{ artist: string; year: string; ms: number }>(sql`
-    select t.artist, substr(p.day, 1, 4) as year, sum(${MS}) as ms
-    from ${MUSIC} where ${musicWhere(range)} group by t.artist, year order by t.artist, year`);
+    select ${s.name} as artist, substr(p.day, 1, 4) as year, sum(${MS}) as ms
+    from ${s.from} where ${s.where(range)} group by 1, year order by 1, year`);
   const years = [...new Set(rows.map((r) => Number(r.year)))].sort((a, b) => a - b);
   const byArtist = new Map<string, { years: number[]; ms: number }>();
   for (const r of rows) {
@@ -156,7 +190,7 @@ export function loyalty(db: Db, { range, limit }: { range: Range; limit: number 
     .map(([artist, a]) => ({ artist, years: a.years, hours: hours(a.ms), run: longestRun(a.years) }))
     .sort((a, b) => b.years.length - a.years.length || b.run.years - a.run.years || b.hours - a.hours || a.artist.localeCompare(b.artist))
     .slice(0, limit);
-  return { rules: LOYALTY, years, items: withArtistImages(db, items) };
+  return { rules: LOYALTY, years, items: named(db, of, items) };
 }
 
 function longestRun(years: number[]): { from: number; to: number; years: number } {

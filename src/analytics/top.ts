@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { containsPattern, hours, iso, MUSIC, musicWhere, type Range, songStatsSql, songWithStats, STATS, stats, type SongRow, type StatsRow, withArtistImages } from "./common";
+import { containsPattern, hours, iso, MS, MUSIC, musicWhere, type Range, songStatsSql, songWithStats, STATS, stats, type SongRow, type StatsRow, withArtistImages } from "./common";
+import { type Listening, named, source } from "./listening";
 
 export type TopSort = "hours" | "listens" | "plays";
 export type TopParams = { range: Range; limit: number; offset?: number; sort?: TopSort; q?: string };
@@ -45,31 +46,35 @@ export function topAlbums(db: Db, { range, limit, offset = 0, sort, q }: TopPara
   return rows.map((r) => ({ album: r.album, artist: r.artist, albumArtUrl: r.album_art_url, songs: r.songs, ...stats(r) }));
 }
 
-export function eras(db: Db, { range, limit }: { range: Range; limit: number }) {
-  const artists = topArtists(db, { range, limit }).map((a) => a.artist);
+export function eras(db: Db, { range, limit, of = "music" }: { range: Range; limit: number; of?: Listening }) {
+  const s = source(of);
+  const artists = db
+    .all<{ artist: string }>(sql`select ${s.name} as artist from ${s.from} where ${s.where(range)} group by 1 order by sum(${MS}) desc, 1 limit ${limit}`)
+    .map((a) => a.artist);
   if (artists.length === 0) return { months: [], series: [], artists: [] };
-  const inArtists = sql`t.artist in (${sql.join(
+  const inArtists = sql`${s.name} in (${sql.join(
     artists.map((a) => sql`${a}`),
     sql`, `,
   )})`;
   const monthly = db.all<{ artist: string; month: string; ms: number; plays: number }>(sql`
-    select t.artist, substr(p.day, 1, 7) as month, sum(coalesce(p.ms_played, t.duration_ms, 0)) as ms, count(*) as plays
-    from ${MUSIC} where ${musicWhere(range, inArtists)}
-    group by t.artist, month`);
+    select ${s.name} as artist, substr(p.day, 1, 7) as month, sum(${MS}) as ms, count(*) as plays
+    from ${s.from} where ${s.where(range, inArtists)}
+    group by 1, month`);
   const lifetime = db.all<{ artist: string; first_ts: number; last_ts: number }>(sql`
-    select t.artist, min(p.ts) as first_ts, max(p.ts) as last_ts
-    from ${MUSIC} where ${musicWhere({}, inArtists)} group by t.artist`);
+    select ${s.name} as artist, min(p.ts) as first_ts, max(p.ts) as last_ts
+    from ${s.from} where ${s.where({}, inArtists)} group by 1`);
   const months = monthRange(monthly.map((m) => m.month));
   const index = new Map(months.map((m, i) => [m, i]));
   return {
     months,
-    series: artists.map((artist) => {
+    series: named(db, of, artists.map((artist) => {
       const values = months.map(() => 0);
       for (const m of monthly) if (m.artist === artist) values[index.get(m.month)!] = hours(m.ms);
       return { artist, hours: values };
-    }),
-    artists: withArtistImages(
+    })).map(({ imageUrl: _image, ...x }) => x),
+    artists: named(
       db,
+      of,
       artists.map((artist) => {
         const own = monthly.filter((m) => m.artist === artist);
         const peak = own.reduce((best, m) => (m.ms > best.ms ? m : best), own[0]!);

@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useArtistPage, useEras, useTopArtists } from "../api/queries";
+import { useArtistPage, useEras, useShowPage } from "../api/queries";
 import type { Eras as ErasData } from "../api/types";
-import { artistPath } from "../app/paths";
 import { DataTable } from "../charts/DataTable";
 import { DitherHeatmap, HeatLegend, type HeatCell } from "../charts/DitherHeatmap";
 import { monthBounds } from "../lib/dates";
 import { leadInEnd } from "../lib/leadIn";
 import { fmtHours, fmtHoursValue, fmtInt, fmtMonth, fmtMonthLong, fmtMonthShort } from "../lib/format";
+import { nameArt, nameKey, namePath, useListening, WORDS, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { useDesktop } from "../lib/useMedia";
 import { Artwork } from "../ui/Artwork";
@@ -14,10 +14,11 @@ import { cx } from "../ui/cx";
 import { ChartBarIcon } from "../ui/icons";
 import { SECTIONS, SIDE_COLUMNS, Section, dimWhile } from "../ui/Page";
 import { RangePicker } from "../ui/RangePicker";
-import { ArtistRow, Row, RowList, RowSkeleton, TrackRow } from "../ui/Rows";
+import { Row, RowList, RowSkeleton, TrackRow } from "../ui/Rows";
 import { ChartSkeleton, Skeleton } from "../ui/Skeleton";
 import { EmptyState, ErrorState } from "../ui/States";
 import { StartSessionButton } from "../ui/StartSessionButton";
+import { NameList } from "./NameList";
 import { PatternsFrame } from "./PatternsFrame";
 
 const ARTISTS = 10;
@@ -64,7 +65,7 @@ function ErasChart({ eras, months, hours, pick, onPick }: { eras: Era[]; months:
     const tick = monthTick(months, 3);
     return (
       <DitherHeatmap
-        label="Hours by artist and month. Arrow keys move the selection."
+        label="Hours by name and month. Arrow keys move the selection."
         values={hours}
         rowLabels={eras.map((e) => e.artist)}
         colLabels={months.map((_, j) => tick.label(j))}
@@ -80,11 +81,11 @@ function ErasChart({ eras, months, hours, pick, onPick }: { eras: Era[]; months:
   const tick = monthTick(months, 2);
   return (
     <DitherHeatmap
-      label="Hours by month and artist. Arrow keys move the selection."
+      label="Hours by month and name. Arrow keys move the selection."
       values={months.map((_, j) => hours.map((row) => row[j] ?? 0))}
       rowLabels={months.map((_, j) => tick.label(j))}
       showRow={tick.show}
-      colLabels={eras.map((e) => <Artwork key={e.artist} src={e.imageUrl} kind="artist" box={24} className="mx-auto" />)}
+      colLabels={eras.map((e) => <Artwork key={nameKey(e)} src={e.imageUrl} kind={nameArt(e)} box={24} className="mx-auto" />)}
       colLabelsAt="top"
       cellLabel={({ row, col }) => cellLabel({ artist: col, month: row })}
       selected={{ row: pick.month, col: pick.artist }}
@@ -104,56 +105,67 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function PickDetail({ era, month, hours, led }: { era: Era; month: string; hours: number; led: boolean }) {
-  const scope = monthBounds(month);
-  const page = useArtistPage(era.artist, scope, "month");
-  const everyone = useTopArtists(scope, 5);
-  const songs = page.data?.tracks.slice(0, 5);
-  const songMax = songs?.[0]?.listens || 1;
-  const artistMax = everyone.data?.items[0]?.hours || 1;
+type Picked = { era: Era; month: string; hours: number };
+
+function PickDetail({ era, month, hours, led, of }: Picked & { led: boolean; of: Listening }) {
+  const music = !era.medium || era.medium === "music";
   return (
     <Section
       title={`${era.artist} in ${fmtMonthLong(month)}`}
-      description={hours > 0 ? `${fmtHours(hours)}${led ? ", more than any other artist" : ""}` : undefined}
+      description={hours > 0 ? `${fmtHours(hours)}${led ? (of === "all" ? ", the most of all" : `, more than any other ${WORDS[of].one}`) : ""}` : undefined}
       labelledBy="eras-pick"
-      actions={page.data && hours > 0 && <StartSessionButton uris={page.data.tracks.map((s) => s.uri)} />}
+      actions={music && hours > 0 && <StartEra era={era} month={month} />}
     >
       <div className="grid gap-8 @min-[960px]/page:grid-cols-2">
-        <Column title="Songs">
-          {hours === 0 ? (
-            <EmptyState size="inline" title={`No ${era.artist} this month`} />
-          ) : page.isError ? (
-            <ErrorState size="inline" error={page.error} onRetry={() => page.refetch()} />
-          ) : !songs ? (
-            <RowSkeleton rows={5} rank />
-          ) : (
-            <RowList label={`Top songs by ${era.artist}, ${fmtMonthLong(month)}`}>
-              {songs.map((s, i) => (
-                <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtInt(s.listens)} share={s.listens / songMax} />
-              ))}
-            </RowList>
-          )}
+        <Column title={music ? "Songs" : era.medium === "podcast" ? "Episodes" : "Chapters"}>
+          {hours === 0 ? <EmptyState size="inline" title={`No ${era.artist} this month`} /> : music ? <EraSongs era={era} month={month} /> : <EraParts era={era} month={month} />}
         </Column>
-        <Column title="Everyone that month">
-          {everyone.isError ? (
-            <ErrorState size="inline" error={everyone.error} onRetry={() => everyone.refetch()} />
-          ) : !everyone.data ? (
-            <RowSkeleton rows={5} rank />
-          ) : (
-            <RowList label={`Top artists, ${fmtMonthLong(month)}`}>
-              {everyone.data.items.map((a, i) => (
-                <ArtistRow key={a.artist} artist={a} rank={i + 1} value={fmtHours(a.hours)} share={a.hours / artistMax} />
-              ))}
-            </RowList>
-          )}
+        <Column title={of === "music" ? "Everyone that month" : `${WORDS[of].Many} that month`}>
+          <NameList of={of} range={monthBounds(month)} where={fmtMonthLong(month)} />
         </Column>
       </div>
     </Section>
   );
 }
 
-function ErasView({ range }: { range: Range }) {
-  const q = useEras(range, ARTISTS);
+function StartEra({ era, month }: Omit<Picked, "hours">) {
+  const page = useArtistPage(era.artist, monthBounds(month), "month");
+  return page.data ? <StartSessionButton uris={page.data.tracks.map((s) => s.uri)} /> : null;
+}
+
+function EraSongs({ era, month }: Omit<Picked, "hours">) {
+  const page = useArtistPage(era.artist, monthBounds(month), "month");
+  if (page.isError) return <ErrorState size="inline" error={page.error} onRetry={() => page.refetch()} />;
+  if (!page.data) return <RowSkeleton rows={5} rank />;
+  const songs = page.data.tracks.slice(0, 5);
+  const max = songs[0]?.listens || 1;
+  return (
+    <RowList label={`Top songs by ${era.artist}, ${fmtMonthLong(month)}`}>
+      {songs.map((s, i) => (
+        <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtInt(s.listens)} share={s.listens / max} />
+      ))}
+    </RowList>
+  );
+}
+
+/** The episodes or chapters of a show or book that took the most time that month. */
+function EraParts({ era, month }: Omit<Picked, "hours">) {
+  const page = useShowPage(era.medium === "podcast" ? "podcasts" : "audiobooks", era.artist, monthBounds(month), "month");
+  if (page.isError) return <ErrorState size="inline" error={page.error} onRetry={() => page.refetch()} />;
+  if (!page.data) return <RowSkeleton rows={5} rank />;
+  const parts = [...page.data.episodes].sort((a, b) => b.minutes - a.minutes).slice(0, 5);
+  const max = parts[0]?.minutes || 1;
+  return (
+    <RowList label={`Most played of ${era.artist}, ${fmtMonthLong(month)}`}>
+      {parts.map((p, i) => (
+        <Row key={p.uri ?? p.episode} title={p.episode ?? "Unnamed"} art={{ src: null, kind: nameArt(era) }} rank={i + 1} value={fmtHours(p.minutes / 60)} share={p.minutes / max} />
+      ))}
+    </RowList>
+  );
+}
+
+function ErasView({ range, of }: { range: Range; of: Listening }) {
+  const q = useEras(range, ARTISTS, of);
   const [picked, setPicked] = useState<Pick | null>(null);
   const data = q.data;
   const shape = useMemo(() => {
@@ -173,7 +185,7 @@ function ErasView({ range }: { range: Range }) {
         <ChartSkeleton shape="grid" phoneRows={24} className="h-[960px] md:h-[268px]" />
       </div>
     );
-  if (!shape) return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see which artists defined each month." action={<RangePicker />} />;
+  if (!shape) return <EmptyState size="section" title="No plays in this range" description={`Pick a wider range to see which ${WORDS[of].many} defined each month.`} action={<RangePicker />} />;
 
   const { months, hours, leftOut, run } = shape;
   const eras = data.artists;
@@ -197,28 +209,28 @@ function ErasView({ range }: { range: Range }) {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <HeatLegend />
           <DataTable
-            label="Hours by artist and month"
+            label={`Hours by ${WORDS[of].one} and month`}
             head={["Month", ...eras.map((e) => e.artist)]}
             rows={months.map((m, j) => ({ key: m, cells: [fmtMonth(m), ...hours.map((row) => fmtHoursValue(row[j] ?? 0))] }))}
           />
         </div>
         {leftOut > 0 && (
           <p className="text-caption text-secondary">
-            Before {fmtMonthLong(months[0]!)} these artists add up to {fmtHours(leftOut)}, left out of the chart.
+            Before {fmtMonthLong(months[0]!)} these {WORDS[of].many} add up to {fmtHours(leftOut)}, left out of the chart.
           </p>
         )}
       </div>
       <div className={SIDE_COLUMNS}>
-        <PickDetail key={`${pick.artist}-${months[pick.month]}`} era={eras[pick.artist]!} month={months[pick.month]!} hours={pickedHours} led={led} />
-        <Section title="Artists">
-          <RowList label="Top artists in this range">
+        <PickDetail of={of} key={`${pick.artist}-${months[pick.month]}`} era={eras[pick.artist]!} month={months[pick.month]!} hours={pickedHours} led={led} />
+        <Section title={WORDS[of].Many}>
+          <RowList label={`Top ${WORDS[of].many} in this range`}>
             {eras.map((e, i) => (
               <Row
-                key={e.artist}
-                to={artistPath(e.artist)}
+                key={nameKey(e)}
+                to={namePath(e)}
                 title={e.artist}
                 subtitle={`Peak ${fmtMonth(e.peakMonth)}`}
-                art={{ src: e.imageUrl, kind: "artist" }}
+                art={{ src: e.imageUrl, kind: nameArt(e) }}
                 rank={i + 1}
                 value={fmtHours(e.hours)}
                 share={e.hours / top}
@@ -233,9 +245,10 @@ function ErasView({ range }: { range: Range }) {
 
 export function Eras(): ReactNode {
   const { range } = useRange();
+  const [of] = useListening();
   return (
     <PatternsFrame icon={ChartBarIcon} firstUse="Once plays come in, this shows which artists defined each month.">
-      <ErasView range={range} />
+      <ErasView key={of} range={range} of={of} />
     </PatternsFrame>
   );
 }

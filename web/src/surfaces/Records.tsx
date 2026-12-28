@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { useMilestones, useRecords, useStreaks } from "../api/queries";
 import type { Milestone, Records as RecordsData, Streaks } from "../api/types";
-import { artistPath, songPath } from "../app/paths";
+import { songPath } from "../app/paths";
 import { fmtDay, fmtDayRange, fmtHours, fmtInt, fmtMonthLong } from "../lib/format";
 import { fmtMinutes, milestoneText, plural } from "../lib/insights";
+import { nameArt, nameKey, namePath, useListening, WORDS, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { AppLink } from "../ui/AppLink";
 import { cx } from "../ui/cx";
@@ -17,13 +18,13 @@ import { PatternsFrame } from "./PatternsFrame";
 import { ObsessionsSection } from "./records/Obsessions";
 
 /** The streak that leads the page: the current one, else the longest in the range. */
-function StreakFigure({ streaks }: { streaks: Streaks }) {
+function StreakFigure({ streaks, of }: { streaks: Streaks; of: Listening }) {
   const { current, longest } = streaks;
   const lead = current ?? longest;
   if (!lead) return null;
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-caption font-medium text-secondary">{current ? "Days in a row with music" : "Longest run of days with music"}</span>
+      <span className="text-caption font-medium text-secondary">{current ? "Days in a row" : "Longest run of days"} with {WORDS[of].what}</span>
       <p className="flex items-baseline gap-1.5">
         <span className="font-display text-figure text-primary tabular">{fmtInt(lead.days)}</span>
         <span className="text-secondary">{lead.days === 1 ? "day" : "days"}</span>
@@ -78,15 +79,16 @@ function Bests({ records }: { records: RecordsData }) {
   );
 }
 
-function ArtistRuns({ streaks }: { streaks: Streaks }) {
+function ArtistRuns({ streaks, of }: { streaks: Streaks; of: Listening }) {
+  const title = `Longest runs by ${WORDS[of].one}`;
   return (
-    <Section title="Longest runs by artist" description="Most days in a row with a listen of them" labelledBy="records-artists">
+    <Section title={title} description={of === "music" ? "Most days in a row with a listen of them" : "Most days in a row with a listen"} labelledBy="records-artists">
       {streaks.artists.length === 0 ? (
-        <EmptyState size="inline" title="No artist played two days running" />
+        <EmptyState size="inline" title={of === "all" ? "Nothing played two days running" : `No ${WORDS[of].one} played two days running`} />
       ) : (
-        <RowList label="Longest runs by artist" actions>
+        <RowList label={title} actions={of === "music" || of === "all"}>
           {streaks.artists.map((a) => (
-            <Row key={a.artist} to={artistPath(a.artist)} title={a.artist} subtitle={fmtDayRange(a.from, a.to)} art={{ src: a.imageUrl, kind: "artist" }} value={fmtInt(a.days)} />
+            <Row key={nameKey(a)} to={namePath(a)} title={a.artist} subtitle={fmtDayRange(a.from, a.to)} art={{ src: a.imageUrl, kind: nameArt(a) }} value={fmtInt(a.days)} />
           ))}
         </RowList>
       )}
@@ -94,8 +96,8 @@ function ArtistRuns({ streaks }: { streaks: Streaks }) {
   );
 }
 
-function MilestoneRow({ m }: { m: Milestone }) {
-  const { title, figure, detail } = milestoneText(m);
+function MilestoneRow({ m, of }: { m: Milestone; of: Listening }) {
+  const { title, figure, detail } = milestoneText(m, WORDS[of].all);
   if (m.kind === "song")
     return (
       <Row
@@ -107,14 +109,21 @@ function MilestoneRow({ m }: { m: Milestone }) {
         song={{ uri: m.song.uri, name: m.song.name, songKey: m.song.songKey, artist: m.song.artist }}
       />
     );
-  if (m.kind === "artist") return <Row to={artistPath(m.artist)} title={title} subtitle={detail} art={{ src: m.imageUrl, kind: "artist" }} value={figure} />;
-  return <Row title={title} subtitle={detail} art={{ src: null, kind: "song" }} value={figure} />;
+  if (m.kind === "artist") return <Row to={namePath(m)} title={title} subtitle={detail} art={{ src: m.imageUrl, kind: nameArt(m) }} value={figure} />;
+  return <Row title={title} subtitle={detail} art={{ src: null, kind: of === "podcasts" ? "podcast" : of === "audiobooks" ? "audiobook" : "song" }} value={figure} />;
 }
 
-function MilestoneList({ range }: { range: Range }) {
-  const q = useMilestones(range);
+const MILESTONE_LINE: Record<Listening, string> = {
+  music: "Newest first: a song's 10th, 25th, 50th listen and on, an artist's 10th, 50th, 100th hour and on",
+  podcasts: "Newest first: a show's 10th, 50th, 100th hour and on, and 100, 500, 1,000 hours in all",
+  audiobooks: "Newest first: a book's 10th, 50th, 100th hour and on, and 100, 500, 1,000 hours in all",
+  all: "Newest first: a song's 10th, 25th, 50th listen and on, and an artist's, show's or book's 10th, 50th, 100th hour and on",
+};
+
+function MilestoneList({ range, of }: { range: Range; of: Listening }) {
+  const q = useMilestones(range, of);
   return (
-    <Section title="Milestones" description="Newest first: a song's 10th, 25th, 50th listen and on, an artist's 10th, 50th, 100th hour and on" labelledBy="records-milestones">
+    <Section title="Milestones" description={MILESTONE_LINE[of]} labelledBy="records-milestones">
       {q.isError ? (
         <ErrorState size="inline" error={q.error} onRetry={() => q.refetch()} />
       ) : !q.data ? (
@@ -124,7 +133,7 @@ function MilestoneList({ range }: { range: Range }) {
       ) : (
         <RowList label="Milestones" className={dimWhile(q.isPlaceholderData)}>
           {q.data.items.map((m) => (
-            <MilestoneRow key={`${m.kind}|${m.kind === "song" ? m.song.songKey : m.kind === "artist" ? m.artist : ""}|${m.threshold}`} m={m} />
+            <MilestoneRow key={`${m.kind}|${m.kind === "song" ? m.song.songKey : m.kind === "artist" ? nameKey(m) : ""}|${m.threshold}`} m={m} of={of} />
           ))}
         </RowList>
       )}
@@ -132,9 +141,9 @@ function MilestoneList({ range }: { range: Range }) {
   );
 }
 
-function RecordsView({ range }: { range: Range }) {
-  const records = useRecords(range);
-  const streaks = useStreaks(range);
+function RecordsView({ range, of }: { range: Range; of: Listening }) {
+  const records = useRecords(range, of);
+  const streaks = useStreaks(range, of);
   const error = records.error ?? streaks.error;
   if (error) return <ErrorState error={error} onRetry={() => void Promise.all([records.refetch(), streaks.refetch()])} />;
   if (!records.data || !streaks.data)
@@ -149,15 +158,15 @@ function RecordsView({ range }: { range: Range }) {
   if (!records.data.day) return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see your records." action={<RangePicker />} />;
   return (
     <div className={cx(SECTIONS, dimWhile(records.isPlaceholderData || streaks.isPlaceholderData))}>
-      <StreakFigure streaks={streaks.data} />
+      <StreakFigure streaks={streaks.data} of={of} />
       <div className={SIDE_COLUMNS}>
         <div className={SECTIONS}>
           <Bests records={records.data} />
-          <MilestoneList range={range} />
+          <MilestoneList range={range} of={of} />
         </div>
         <div className={SECTIONS}>
-          <ArtistRuns streaks={streaks.data} />
-          <ObsessionsSection range={range} />
+          <ArtistRuns streaks={streaks.data} of={of} />
+          {of === "music" && <ObsessionsSection range={range} />}
         </div>
       </div>
     </div>
@@ -166,9 +175,10 @@ function RecordsView({ range }: { range: Range }) {
 
 export function Records(): ReactNode {
   const { range } = useRange();
+  const [of] = useListening();
   return (
     <PatternsFrame icon={TrophyIcon} firstUse="Once plays come in, this shows your biggest days, longest runs and the milestones you pass.">
-      <RecordsView range={range} />
+      <RecordsView range={range} of={of} />
     </PatternsFrame>
   );
 }

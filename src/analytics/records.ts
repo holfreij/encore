@@ -1,7 +1,8 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { shiftDay } from "../digest/periods";
-import { hours, LISTEN, MS, MUSIC, musicWhere, periodExpr, type Range, withArtistImages } from "./common";
+import { hours, LISTEN, MS, MUSIC, musicWhere, periodExpr, type Range } from "./common";
+import { type Listening, type Medium, named, source } from "./listening";
 
 const HOUR_MS = 3_600_000;
 
@@ -29,9 +30,10 @@ const longest = (all: Run[]): Run | null => all.reduce<Run | null>((best, r) => 
  * Days in a row with at least one listen. `current` is the run that reaches today or yesterday (today may not have
  * listening yet), over all time; `longest` and the artists' runs are within the range.
  */
-export function streaks(db: Db, { range, today, limit = 5 }: { range: Range; today: string; limit?: number }) {
+export function streaks(db: Db, { range, today, limit = 5, of = "music" }: { range: Range; today: string; limit?: number; of?: Listening }) {
+  const s = source(of);
   const artistDays = db.all<{ artist: string; day: string }>(sql`
-    select distinct t.artist, p.day from ${MUSIC} where ${musicWhere(range)} and ${LISTEN} order by t.artist, p.day`);
+    select distinct ${s.name} as artist, p.day from ${s.from} where ${s.where(range)} and ${LISTEN} order by 1, p.day`);
   const byArtist = new Map<string, string[]>();
   for (const r of artistDays) byArtist.set(r.artist, [...(byArtist.get(r.artist) ?? []), r.day]);
   const artists = [...byArtist.entries()]
@@ -39,15 +41,18 @@ export function streaks(db: Db, { range, today, limit = 5 }: { range: Range; tod
     .filter((a) => a.days >= 2)
     .sort((a, b) => b.days - a.days || b.to.localeCompare(a.to) || a.artist.localeCompare(b.artist))
     .slice(0, limit);
-  return { today, current: currentStreak(db, today), longest: longestStreak(db, range), artists: withArtistImages(db, artists) };
+  return { today, current: currentStreak(db, today, of), longest: longestStreak(db, range, of), artists: named(db, of, artists) };
 }
 
-const listeningDays = (db: Db, range: Range) => db.all<{ day: string }>(sql`select distinct p.day from ${MUSIC} where ${musicWhere(range)} and ${LISTEN} order by p.day`).map((d) => d.day);
+function listeningDays(db: Db, range: Range, of: Listening) {
+  const s = source(of);
+  return db.all<{ day: string }>(sql`select distinct p.day from ${s.from} where ${s.where(range)} and ${LISTEN} order by p.day`).map((d) => d.day);
+}
 
-export const longestStreak = (db: Db, range: Range): Run | null => longest(runs(listeningDays(db, range)));
+export const longestStreak = (db: Db, range: Range, of: Listening = "music"): Run | null => longest(runs(listeningDays(db, range, of)));
 
-export function currentStreak(db: Db, today: string): Run | null {
-  const last = runs(listeningDays(db, { to: today })).at(-1);
+export function currentStreak(db: Db, today: string, of: Listening = "music"): Run | null {
+  const last = runs(listeningDays(db, { to: today }, of)).at(-1);
   return last && last.to >= shiftDay(today, -1) ? last : null;
 }
 
@@ -72,7 +77,10 @@ export function sessionSpans(plays: SessionPlay[]): SessionSpan[] {
   return spans;
 }
 
-export const sessionPlays = (db: Db, range: Range) => db.all<SessionPlay>(sql`select p.ts, p.day, p.hour, ${MS} as ms from ${MUSIC} where ${musicWhere(range)} order by p.ts, p.id`);
+export function sessionPlays(db: Db, range: Range, of: Listening = "music") {
+  const s = source(of);
+  return db.all<SessionPlay>(sql`select p.ts, p.day, p.hour, ${MS} as ms from ${s.from} where ${s.where(range)} order by p.ts, p.id`);
+}
 
 /** The longest session by wall time. */
 export function longestSession(spans: SessionSpan[]) {
@@ -88,19 +96,21 @@ export function longestSession(spans: SessionSpan[]) {
   };
 }
 
-/** The biggest day, week, month, song in a day (by listens) and session in the range. Ties go to the earliest. */
-export function records(db: Db, { range }: { range: Range }) {
+/** The biggest day, week, month, song in a day (by listens; none in podcasts and audiobooks) and session in the range. Ties go to the earliest. */
+export function records(db: Db, { range, of = "music" }: { range: Range; of?: Listening }) {
+  const s = source(of);
+  const songs = of === "music" || of === "all";
   const top = (period: "day" | "week" | "month") =>
     db.all<{ period: string; ms: number }>(sql`
-      select ${periodExpr(period)} as period, sum(${MS}) as ms from ${MUSIC} where ${musicWhere(range)}
+      select ${periodExpr(period)} as period, sum(${MS}) as ms from ${s.from} where ${s.where(range)}
       group by period order by ms desc, period limit 1`)[0];
   const day = top("day");
   const week = top("week");
   const month = top("month");
-  const song = db.all<{ day: string; listens: number; song_key: string; uri: string; name: string; artist: string; album_art_url: string | null }>(sql`
+  const song = songs ? db.all<{ day: string; listens: number; song_key: string; uri: string; name: string; artist: string; album_art_url: string | null }>(sql`
     select p.day, sum(${LISTEN}) as listens, t.song_key, min(t.uri) as uri, min(t.name) as name, min(t.artist) as artist, max(t.album_art_url) as album_art_url
     from ${MUSIC} where ${musicWhere(range)}
-    group by p.day, t.song_key order by listens desc, p.day, t.song_key limit 1`)[0];
+    group by p.day, t.song_key order by listens desc, p.day, t.song_key limit 1`)[0] : undefined;
   return {
     sessionGapMinutes: SESSION_GAP_MINUTES,
     day: day ? { day: day.period, hours: hours(day.ms) } : null,
@@ -110,7 +120,7 @@ export function records(db: Db, { range }: { range: Range }) {
       song && song.listens > 0
         ? { day: song.day, listens: song.listens, song: { songKey: song.song_key, uri: song.uri, name: song.name, artist: song.artist, albumArtUrl: song.album_art_url } }
         : null,
-    session: longestSession(sessionSpans(sessionPlays(db, range))),
+    session: longestSession(sessionSpans(sessionPlays(db, range, of))),
   };
 }
 
@@ -127,27 +137,29 @@ const values = (list: readonly number[]) => sql.raw(list.map((n) => `select ${n}
 
 export type Milestone =
   | { kind: "song"; threshold: number; day: string; song: { songKey: string; uri: string; name: string; artist: string; albumArtUrl: string | null } }
-  | { kind: "artist"; threshold: number; day: string; artist: string; imageUrl: string | null }
+  | { kind: "artist"; threshold: number; day: string; artist: string; imageUrl: string | null; medium?: Medium }
   | { kind: "total"; threshold: number; day: string };
 
-/** Every threshold crossed on a day in the range, newest first: a song's 10th listen, an artist's 50th hour, the 1000th hour overall. */
-export function milestones(db: Db, { range, limit }: { range: Range; limit: number }): { thresholds: typeof MILESTONES; items: Milestone[] } {
+/** Every threshold crossed on a day in the range, newest first: a song's 10th listen, an artist's, show's or book's 50th hour, the 1000th hour overall. */
+export function milestones(db: Db, { range, limit, of = "music" }: { range: Range; limit: number; of?: Listening }): { thresholds: typeof MILESTONES; items: Milestone[] } {
+  const src = source(of);
   const inRange = (day: string) => (!range.from || day >= range.from) && (!range.to || day <= range.to);
   // What crosses a threshold in the range was played in it, so the rest need no counting.
-  const playedInRange = (key: string) => (range.from || range.to ? sql`${sql.raw(key)} in (select ${sql.raw(key)} from ${MUSIC} where ${musicWhere(range)})` : undefined);
-  const songs = db.all<{ n: number; day: string; ts: number; song_key: string; uri: string; name: string; artist: string; album_art_url: string | null }>(sql`
+  const playedInRange = (key: SQL, s = src) => (range.from || range.to ? sql`${key} in (select ${key} from ${s.from} where ${s.where(range)})` : undefined);
+  const music = source("music");
+  const songs = of !== "music" && of !== "all" ? [] : db.all<{ n: number; day: string; ts: number; song_key: string; uri: string; name: string; artist: string; album_art_url: string | null }>(sql`
     with th as (${values(MILESTONES.songListens)})
     select x.* from (
       select row_number() over (partition by t.song_key order by p.ts, p.id) as n, p.day, p.ts, t.song_key, t.uri, t.name, t.artist, t.album_art_url
-      from ${MUSIC} where ${musicWhere({}, playedInRange("t.song_key"))} and ${LISTEN}) x
+      from ${MUSIC} where ${musicWhere({}, playedInRange(music.item, music))} and ${LISTEN}) x
     where x.n in (select n from th)`);
-  const crossings = (partition: string) =>
+  const crossings = (partition: SQL | null) =>
     db.all<{ n: number; day: string; ts: number; artist: string | null }>(sql`
       with th as (${values(partition ? MILESTONES.artistHours : MILESTONES.totalHours)}),
       x as materialized (
-        select p.day, p.ts, ${partition ? sql`t.artist` : sql`null`} as artist,
-          sum(${MS}) over (${sql.raw(partition)} order by p.ts, p.id rows unbounded preceding) as cum, ${MS} as ms
-        from ${MUSIC} where ${musicWhere({}, partition ? playedInRange("t.artist") : undefined)})
+        select p.day, p.ts, ${partition ?? sql`null`} as artist,
+          sum(${MS}) over (${partition ? sql`partition by ${partition}` : sql``} order by p.ts, p.id rows unbounded preceding) as cum, ${MS} as ms
+        from ${src.from} where ${src.where({}, partition ? playedInRange(partition) : undefined)})
       select th.n, x.day, x.ts, x.artist from x join th on x.cum >= th.n * ${HOUR_MS} and x.cum - x.ms < th.n * ${HOUR_MS}`);
   const items: (Milestone & { ts: number })[] = [
     ...songs.map((s) => ({
@@ -157,11 +169,12 @@ export function milestones(db: Db, { range, limit }: { range: Range; limit: numb
       ts: s.ts,
       song: { songKey: s.song_key, uri: s.uri, name: s.name, artist: s.artist, albumArtUrl: s.album_art_url },
     })),
-    ...withArtistImages(
+    ...named(
       db,
-      crossings("partition by t.artist").map((a) => ({ kind: "artist" as const, threshold: a.n, day: a.day, ts: a.ts, artist: a.artist! })),
+      of,
+      crossings(src.name).map((a) => ({ kind: "artist" as const, threshold: a.n, day: a.day, ts: a.ts, artist: a.artist! })),
     ),
-    ...crossings("").map((a) => ({ kind: "total" as const, threshold: a.n, day: a.day, ts: a.ts })),
+    ...crossings(null).map((a) => ({ kind: "total" as const, threshold: a.n, day: a.day, ts: a.ts })),
   ];
   return {
     thresholds: MILESTONES,
