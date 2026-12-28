@@ -59,7 +59,7 @@ Runs live in memory: a restart ends them.
 
 ## Metric definitions
 
-- **Music play**: a row with `kind = "track"` from the audio export or the API. Podcast episodes, audiobooks, and every row from `Streaming_History_Video_*.json` (music videos included) are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts` (episodes only). `/api/history` can show them with `kind`.
+- **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts` (episodes only). `/api/history` can show them with `kind`.
 - **Play**: one row. Includes very short plays.
 - **Listen**: a music play with `ms_played >= 30000` (export and live rows) or any API row. The Spotify recently-played API only reports plays it counted, and it does not give `ms_played`.
 - **Hours**: sum of `ms_played`. API rows have no `ms_played`, so they count the track's full `duration_ms` once known (from the poll itself or enrichment), else 0.
@@ -126,7 +126,7 @@ Runs live in memory: a restart ends them.
 ### Enums
 
 - `device`: `ios`, `android`, `mac`, `windows`, `linux`, `web`, `console`, `tv`, `speaker`, `car`, `unknown`, `other`. Derived from the export `platform` string, or for live rows from the Spotify device name and type (raw value kept server-side). API rows are always `unknown`: recently-played has no device field.
-- `kind`: `track`, `episode`, `audiobook`, `video`.
+- `kind`: `track`, `episode`, `audiobook`, `video` (only on rows imported before the content set the kind).
 - `source`: `export`, `api`, `live`.
 
 ### Shared shapes
@@ -501,6 +501,7 @@ Session or `Authorization: Bearer <ADMIN_TOKEN>`.
   "ignoredFiles": ["ReadMeFirst_ExtendedStreamingHistory.pdf"],
   "rowsParsed": 39811,
   "invalidRows": 0,
+  "duplicates": 0,
   "inserted": 39811,
   "alreadyPresent": 0,
   "deleted": 0,
@@ -511,6 +512,8 @@ Session or `Authorization: Bearer <ADMIN_TOKEN>`.
 ```
 
 `beforeHistoryStart` counts rows on a local day before the `historyStart` setting; they are not stored. `deleted` counts rows of plays the owner deleted (see [Corrections](#corrections)); they stay deleted. `alreadyPresent` counts the other rows that were already stored. `range` spans the rows inside the history start.
+
+`duplicates` counts exact repeats of a row (same end time, item, time played and reasons) in the uploaded files; one copy is stored.
 
 Rows that fail validation are counted in `invalid` and skipped. A file that is not a JSON array is a `400 invalid_export` and nothing is written. `415 multipart_required`, `400 no_files`, `400 too_many_files`, `413 file_too_large`.
 

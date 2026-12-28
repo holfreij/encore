@@ -15,6 +15,7 @@ export type ImportResult = {
   ignoredFiles: string[];
   rowsParsed: number;
   invalidRows: number;
+  duplicates: number;
   inserted: number;
   alreadyPresent: number;
   deleted: number;
@@ -121,7 +122,9 @@ export function importExport(db: Db, input: ExportFile[], window: HistoryWindow,
   const parsedFiles = input.filter((f) => exportFileKind(f.name)).map((f) => ({ name: f.name, ...parseExportFile(f.name, f.content) }));
   if (parsedFiles.length === 0) throw new EmptyImportError("No Streaming_History_Audio_*.json or Streaming_History_Video_*.json files found");
 
-  const occurrences = new Map<string, number>();
+  // The export repeats some rows exactly. One account cannot finish the same item twice in one second, so a repeat is not a play.
+  const seen = new Set<string>();
+  let duplicates = 0;
   const playRows: PlayInput[] = [];
   const trackRows: TrackInput[] = [];
   const audioRanges: Range[] = [];
@@ -130,9 +133,12 @@ export function importExport(db: Db, input: ExportFile[], window: HistoryWindow,
     if (fileRange && file.kind === "audio") audioRanges.push(fileRange);
     for (const entry of file.entries) {
       const digest = hash(entry.identity);
-      const n = (occurrences.get(digest) ?? 0) + 1;
-      occurrences.set(digest, n);
-      playRows.push({ ...entry.play, dedupeKey: `export:${digest}:${n}` });
+      if (seen.has(digest)) {
+        duplicates++;
+        continue;
+      }
+      seen.add(digest);
+      playRows.push({ ...entry.play, dedupeKey: `export:${digest}:1` });
       if (entry.track) trackRows.push(entry.track);
     }
   }
@@ -159,8 +165,9 @@ export function importExport(db: Db, input: ExportFile[], window: HistoryWindow,
   const result: ImportResult = {
     files: parsedFiles.map((f) => ({ name: f.name, kind: f.kind, rows: f.entries.length, invalid: f.invalid })),
     ignoredFiles,
-    rowsParsed: playRows.length,
+    rowsParsed: playRows.length + duplicates,
     invalidRows: parsedFiles.reduce((sum, f) => sum + f.invalid, 0),
+    duplicates,
     inserted,
     alreadyPresent: kept.length - inserted - deleted,
     deleted,

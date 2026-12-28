@@ -366,6 +366,7 @@ export type ImportResult = {
   ignoredFiles: string[];
   rowsParsed: number;
   invalidRows: number;
+  duplicates: number;
   inserted: number;
   alreadyPresent: number;
   beforeHistoryStart: number;

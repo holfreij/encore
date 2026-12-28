@@ -49,6 +49,7 @@ function Result({ result, timezone }: { result: ImportResult; timezone: string }
           result.beforeHistoryStart > 0 &&
             `${plays(result.beforeHistoryStart)} ${typeof historyStart === "string" ? `before ${fmtDay(historyStart)} ` : "before the date set in Settings "}${result.beforeHistoryStart === 1 ? "was" : "were"} ignored.`,
           result.invalidRows > 0 && `${fmtInt(result.invalidRows)} ${result.invalidRows === 1 ? "row" : "rows"} could not be read and ${result.invalidRows === 1 ? "was" : "were"} skipped.`,
+          result.duplicates > 0 && `${fmtInt(result.duplicates)} exact ${result.duplicates === 1 ? "duplicate" : "duplicates"} in the export ${result.duplicates === 1 ? "was" : "were"} skipped.`,
           result.ignoredFiles.length > 0 && `Not history files, ignored: ${result.ignoredFiles.join(", ")}.`,
         ]
           .filter(Boolean)

@@ -5,10 +5,10 @@ import type { PlayInput, TrackInput } from "../../plays/store";
 
 const text = z.string().max(1000).nullable().optional();
 const flag = z.boolean().nullable().optional();
-const uri = (type: string) =>
+const uri = (...types: string[]) =>
   z
     .string()
-    .regex(new RegExp(`^spotify:${type}:[A-Za-z0-9]{22}$`))
+    .regex(new RegExp(`^spotify:(?:${types.join("|")}):[A-Za-z0-9]{22}$`))
     .nullable()
     .optional();
 
@@ -25,8 +25,9 @@ const rowSchema = z.object({
   episode_show_name: text,
   spotify_episode_uri: uri("episode"),
   audiobook_title: text,
-  audiobook_uri: uri("audiobook"),
-  audiobook_chapter_uri: uri("chapter"),
+  // Exports also write a book as a show and its chapters as episodes.
+  audiobook_uri: uri("audiobook", "show"),
+  audiobook_chapter_uri: uri("chapter", "episode"),
   audiobook_chapter_title: text,
   reason_start: text,
   reason_end: text,
@@ -51,12 +52,13 @@ export function exportFileKind(name: string): ExportFileKind | null {
   return match[1] === "Video" ? "video" : "audio";
 }
 
-function toEntry(row: ExportRow, fileKind: ExportFileKind): ParsedEntry | null {
+function toEntry(row: ExportRow): ParsedEntry | null {
   const itemUri = row.spotify_track_uri ?? row.spotify_episode_uri ?? row.audiobook_chapter_uri ?? row.audiobook_uri;
   if (!itemUri) return null;
   const isTrack = Boolean(row.spotify_track_uri);
   if (isTrack && (!row.master_metadata_track_name || !row.master_metadata_album_artist_name)) return null;
-  const kind: PlayKind = fileKind === "video" ? "video" : isTrack ? "track" : row.spotify_episode_uri ? "episode" : "audiobook";
+  // The content decides, not the file: the video file holds video podcasts and music videos.
+  const kind: PlayKind = isTrack ? "track" : row.spotify_episode_uri ? "episode" : "audiobook";
   const ts = Date.parse(row.ts);
   const play: ParsedEntry["play"] = {
     ts,
@@ -103,7 +105,7 @@ export function parseExportFile(name: string, content: string): ParsedFile {
   let invalid = 0;
   for (const raw of data) {
     const parsed = rowSchema.safeParse(raw);
-    const entry = parsed.success ? toEntry(parsed.data, kind) : null;
+    const entry = parsed.success ? toEntry(parsed.data) : null;
     if (entry) entries.push(entry);
     else invalid++;
   }
