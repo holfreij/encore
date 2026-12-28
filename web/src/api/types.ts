@@ -366,6 +366,7 @@ export type ImportResult = {
   ignoredFiles: string[];
   rowsParsed: number;
   invalidRows: number;
+  duplicates: number;
   inserted: number;
   alreadyPresent: number;
   beforeHistoryStart: number;
@@ -458,6 +459,7 @@ export type Overview = {
   shuffleRate: number | null;
   firstPlayed: string | null;
   lastPlayed: string | null;
+  spoken: { podcastHours: number; audiobookHours: number };
   topArtist: { artist: string; imageUrl: string | null; hours: number; listens: number } | null;
   topTrack: { songKey: string; uri: string; name: string; artist: string; albumArtUrl: string | null; hours: number; listens: number } | null;
 };
@@ -1006,6 +1008,7 @@ export type YearCompare = {
   moods: { value: string; a: number; b: number }[];
 };
 
+/** Podcasts, and audiobooks with the book as the show and the chapter as the episode. */
 export type Podcasts = {
   hours: number;
   plays: number;

@@ -59,7 +59,33 @@ describe("export parsing", () => {
     expect(parsed.kind).toBe("audio");
     expect(parsed.entries.map((e) => e.play.kind)).toEqual(["track", "episode"]);
     expect(parsed.invalid).toBe(3);
-    expect(parseExportFile("Streaming_History_Video_2026.json", JSON.stringify([row()])).entries[0]!.play.kind).toBe("video");
+    expect(parseExportFile("Streaming_History_Video_2026.json", JSON.stringify([row()])).entries[0]!.play.kind).toBe("track");
+  });
+
+  test.each([
+    ["show", "episode"],
+    ["audiobook", "chapter"],
+  ])("reads an audiobook written as spotify:%s and spotify:%s", (book, chapter) => {
+    const chapterUri = `spotify:${chapter}:` + "c".repeat(22);
+    const audiobook = row({
+      master_metadata_track_name: null,
+      master_metadata_album_artist_name: null,
+      master_metadata_album_album_name: null,
+      spotify_track_uri: null,
+      audiobook_title: "Book",
+      audiobook_uri: `spotify:${book}:` + "b".repeat(22),
+      audiobook_chapter_uri: chapterUri,
+      audiobook_chapter_title: "Chapter 1",
+    });
+    const parsed = parseExportFile("Streaming_History_Audio_2026.json", JSON.stringify([audiobook]));
+    expect(parsed.invalid).toBe(0);
+    expect(parsed.entries[0]!.play).toMatchObject({ kind: "audiobook", trackUri: null, episodeUri: chapterUri, episodeName: "Chapter 1", showName: "Book" });
+    expect(parsed.entries[0]!.track).toBeUndefined();
+  });
+
+  test("a video podcast is an episode", () => {
+    const parsed = parseExportFile("Streaming_History_Video_2026.json", JSON.stringify([episode]));
+    expect(parsed.entries[0]!.play).toMatchObject({ kind: "episode", episodeName: "Ep 1", showName: "Show" });
   });
 
   test("rejects files that are not JSON arrays or not export files", () => {
@@ -94,11 +120,11 @@ describe("export import", () => {
     expect(db.all<{ n: number }>(sql`select count(*) as n from plays`)[0]!.n).toBe(3);
   });
 
-  test("keeps identical rows inside one export as separate plays, idempotently", () => {
+  test("stores one copy of identical rows and counts the repeats, idempotently", () => {
     const db = openDb(":memory:");
-    const files = [file("Streaming_History_Audio_2021.json", [row(), row()])];
-    expect(importExport(db, files, { timezone: TZ }).inserted).toBe(2);
-    expect(importExport(db, files, { timezone: TZ }).inserted).toBe(0);
+    const files = [file("Streaming_History_Audio_2026.json", [row(), row(), row({ ms_played: 1000 })])];
+    expect(importExport(db, files, { timezone: TZ })).toMatchObject({ rowsParsed: 3, duplicates: 1, inserted: 2, alreadyPresent: 0 });
+    expect(importExport(db, files, { timezone: TZ })).toMatchObject({ duplicates: 1, inserted: 0, alreadyPresent: 2 });
   });
 
   test("a newer, larger export adds only the new rows", () => {

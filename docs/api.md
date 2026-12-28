@@ -59,7 +59,7 @@ Runs live in memory: a restart ends them.
 
 ## Metric definitions
 
-- **Music play**: a row with `kind = "track"` from the audio export or the API. Podcast episodes, audiobooks, and every row from `Streaming_History_Video_*.json` (music videos included) are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts` (episodes only). `/api/history` can show them with `kind`.
+- **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts`, `/api/stats/audiobooks` and the overview's `spoken`. `/api/history` can show them with `kind`.
 - **Play**: one row. Includes very short plays.
 - **Listen**: a music play with `ms_played >= 30000` (export and live rows) or any API row. The Spotify recently-played API only reports plays it counted, and it does not give `ms_played`.
 - **Hours**: sum of `ms_played`. API rows have no `ms_played`, so they count the track's full `duration_ms` once known (from the poll itself or enrichment), else 0.
@@ -126,7 +126,7 @@ Runs live in memory: a restart ends them.
 ### Enums
 
 - `device`: `ios`, `android`, `mac`, `windows`, `linux`, `web`, `console`, `tv`, `speaker`, `car`, `unknown`, `other`. Derived from the export `platform` string, or for live rows from the Spotify device name and type (raw value kept server-side). API rows are always `unknown`: recently-played has no device field.
-- `kind`: `track`, `episode`, `audiobook`, `video`.
+- `kind`: `track`, `episode`, `audiobook`, `video` (only on rows imported before the content set the kind).
 - `source`: `export`, `api`, `live`.
 
 ### Shared shapes
@@ -501,6 +501,7 @@ Session or `Authorization: Bearer <ADMIN_TOKEN>`.
   "ignoredFiles": ["ReadMeFirst_ExtendedStreamingHistory.pdf"],
   "rowsParsed": 39811,
   "invalidRows": 0,
+  "duplicates": 0,
   "inserted": 39811,
   "alreadyPresent": 0,
   "deleted": 0,
@@ -511,6 +512,8 @@ Session or `Authorization: Bearer <ADMIN_TOKEN>`.
 ```
 
 `beforeHistoryStart` counts rows on a local day before the `historyStart` setting; they are not stored. `deleted` counts rows of plays the owner deleted (see [Corrections](#corrections)); they stay deleted. `alreadyPresent` counts the other rows that were already stored. `range` spans the rows inside the history start.
+
+`duplicates` counts exact repeats of a row (same end time, item, time played and reasons) in the uploaded files; one copy is stored.
 
 Rows that fail validation are counted in `invalid` and skipped. A file that is not a JSON array is a `400 invalid_export` and nothing is written. `415 multipart_required`, `400 no_files`, `400 too_many_files`, `413 file_too_large`.
 
@@ -525,12 +528,13 @@ All under `/api/stats`. All accept `from`/`to` unless noted.
   "hours": 1444.74, "plays": 39338, "listens": 25093, "uniqueTracks": 5055, "uniqueArtists": 1589,
   "skipRate": 0.345, "shuffleRate": 0.716,
   "firstPlayed": "2021-05-16T06:56:32.000Z", "lastPlayed": "2026-11-13T21:07:27.573Z",
+  "spoken": { "podcastHours": 210.5, "audiobookHours": 34.2 },
   "topArtist": { "artist": "Mac Miller", "imageUrl": "https://i.scdn.co/image/...", "hours": 118.48, "listens": 1889 },
   "topTrack": { "songKey": "glimpse of us|joji", "uri": "spotify:track:3aBGKDiAAvH2H7HLOyQ4US", "name": "Glimpse of Us", "artist": "Joji", "albumArtUrl": "...", "hours": 9.6, "listens": 137 }
 }
 ```
 
-`uniqueTracks` counts songs (merged). `topArtist`/`topTrack` are by hours and are `null` for an empty range.
+`spoken` holds the hours of podcasts and audiobooks; every other figure is music only. `uniqueTracks` counts songs (merged). `topArtist`/`topTrack` are by hours and are `null` for an empty range.
 
 ### `GET /api/stats/week`
 
@@ -806,6 +810,12 @@ Params: `limit` (1-100, default 20) shows and episodes. An episode's `minutes` i
   "shows": [{ "show": "Show", "hours": 0.07, "plays": 1, "episodes": 1, "firstPlayed": "...", "lastPlayed": "..." }],
   "recent": [{ "ts": "...", "day": "2025-07-25", "show": "Show", "episode": "Episode", "uri": "spotify:episode:...", "minutes": 4 }] }
 ```
+
+### `GET /api/stats/audiobooks`
+
+Audiobooks (`kind = "audiobook"`) in the shape of `/api/stats/podcasts`: `show` is the book, `episode` the chapter.
+
+Live plays: the player reports a chapter as an episode of a show. The watcher files it as an audiobook when the export did so for that book or chapter, or, for one the history does not know, when the show has no episode count. An export that covers the play replaces it. A podcast or audiobook first seen partway counts at most the time since the previous poll, because it was probably resumed.
 
 ### More stats (November 2026)
 

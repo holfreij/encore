@@ -130,7 +130,7 @@ describe("discord commands", () => {
   test("/now uses the watcher cache and shows artwork", async () => {
     const item = { id: "n", uri: uri("n"), name: "Now song", duration_ms: 180_000, artists: [{ id: "x", name: "Artist", uri: "spotify:artist:x" }], album: { id: "al", name: "Album", images: [{ url: "https://img/n", width: 640, height: 640 }] } };
     const state = { device: { id: "d", is_active: true, is_restricted: false, name: "iPhone", type: "Smartphone", volume_percent: 1 }, shuffle_state: false, repeat_state: "off", timestamp: 0, progress_ms: 61_000, is_playing: true, currently_playing_type: "track", item, context: null };
-    const { post, discord, calls } = setup((call) => (call.url.endsWith("/me/player") ? jsonResponse(state) : undefined));
+    const { post, discord, calls } = setup((call) => (call.url.includes("/me/player?") ? jsonResponse(state) : undefined));
     await post(command("now"));
     await discord.interactions.whenIdle();
     await post(command("now"));

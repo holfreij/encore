@@ -160,7 +160,7 @@ const COMEBACK_RULES = { gapMonths: 6, floorHours: 0.25, beforeHours: 3, sinceHo
 
 function emptyFor(path: string, isNew: boolean): unknown {
   if (path === "/api/stats/overview")
-    return { ...ZERO_STATS, uniqueTracks: 0, uniqueArtists: 0, shuffleRate: null, topArtist: null, topTrack: null, firstPlayed: isNew ? null : "2021-05-16T06:56:32.000Z" };
+    return { ...ZERO_STATS, uniqueTracks: 0, uniqueArtists: 0, spoken: { podcastHours: 0, audiobookHours: 0 }, shuffleRate: null, topArtist: null, topTrack: null, firstPlayed: isNew ? null : "2021-05-16T06:56:32.000Z" };
   if (path === "/api/stats/timeseries") return { period: "day", points: [] };
   if (path === "/api/stats/week") return quietWeek(isNew ? null : { hours: 8.2, plays: 180, listens: 121, weeks: 4 });
   if (path.startsWith("/api/stats/top/")) return { items: [] };
@@ -198,7 +198,7 @@ function emptyFor(path: string, isNew: boolean): unknown {
   if (path === "/api/stats/records") return { sessionGapMinutes: 15, day: null, week: null, month: null, songDay: null, session: null };
   if (path === "/api/stats/milestones") return { thresholds: { songListens: [10], artistHours: [10], totalHours: [100] }, items: [] };
   if (path === "/api/stats/decades") return { decades: [], listeningAge: null, coverage: { hoursDated: 0, hoursTotal: 0, share: null, playsShare: null } };
-  if (path === "/api/stats/podcasts") return { hours: 0, plays: 0, shows: [], recent: [] };
+  if ((path === "/api/stats/podcasts" || path === "/api/stats/audiobooks")) return { hours: 0, plays: 0, shows: [], recent: [] };
   if (path === "/api/stats/tags/genres" || path === "/api/stats/tags/moods") return { period: "month", coverage: { hoursTagged: 0, hoursTotal: 0, share: null }, totals: [], series: [] };
   if (path === "/api/stats/tags/energy") return noEnergy({ hoursTagged: 0, hoursTotal: 0, share: null });
   if (path === "/api/tags/pending") return { items: [], total: 0, limit: 1, offset: 0 };
@@ -350,6 +350,7 @@ function worsen(path: string, body: Json): unknown {
       listens: 8765432,
       uniqueTracks: 123456,
       uniqueArtists: 54321,
+      spoken: { podcastHours: 98765.4, audiobookHours: 1234.5 },
       topArtist: body.topArtist ? { ...(body.topArtist as Json), artist: LONG_ARTIST, imageUrl: null } : null,
     };
   if (path.startsWith("/api/stats/top/")) {
@@ -384,7 +385,7 @@ function worsen(path: string, body: Json): unknown {
         { kind: "total", threshold: 10000, day: "2026-11-11" },
       ],
     };
-  if (path === "/api/stats/podcasts")
+  if ((path === "/api/stats/podcasts" || path === "/api/stats/audiobooks"))
     return {
       hours: 98765.4,
       plays: 1234567,

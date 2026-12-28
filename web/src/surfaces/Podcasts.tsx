@@ -1,56 +1,60 @@
-import { usePodcasts, useTimezone } from "../api/queries";
+import { useSpoken, useTimezone, type SpokenKind } from "../api/queries";
 import { fmtAgo, fmtDate, fmtHours } from "../lib/format";
 import { plural } from "../lib/insights";
 import { useRange } from "../lib/range";
 import { cx } from "../ui/cx";
-import { MicrophoneIcon } from "../ui/icons";
+import { BookOpenIcon, MicrophoneIcon } from "../ui/icons";
 import { SECTIONS, SIDE_COLUMNS, Section, dimWhile } from "../ui/Page";
 import { RangePicker } from "../ui/RangePicker";
 import { Row, RowList, RowSkeleton } from "../ui/Rows";
 import { EmptyState, ErrorState } from "../ui/States";
 
-const UNNAMED = "Unnamed show";
+const COPY = {
+  podcasts: { icon: MicrophoneIcon, art: "podcast", unnamed: "Unnamed show", groups: "Shows", part: ["episode", "episodes"], play: ["episode play", "episode plays"], latest: "Latest episodes", empty: "No podcasts in this range", hint: "Podcast episodes you play in Spotify show up here." },
+  audiobooks: { icon: BookOpenIcon, art: "audiobook", unnamed: "Unnamed book", groups: "Books", part: ["chapter", "chapters"], play: ["chapter play", "chapter plays"], latest: "Latest chapters", empty: "No audiobooks in this range", hint: "Audiobooks you play in Spotify show up here." },
+} as const;
 
-/** Podcast listening: shows by hours, then the latest episodes. */
-export function Podcasts() {
+/** Podcast or audiobook listening: shows or books by hours, then the latest episodes or chapters. */
+export function Podcasts({ kind }: { kind: SpokenKind }) {
+  const copy = COPY[kind];
   const { range } = useRange();
   const timezone = useTimezone();
-  const q = usePodcasts(range);
+  const q = useSpoken(kind, range);
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <RowSkeleton rows={8} />;
   const { shows, recent } = q.data;
   if (q.data.plays === 0)
-    return <EmptyState size="section" icon={MicrophoneIcon} title="No podcasts in this range" description="Podcast episodes you play in Spotify show up here." action={<RangePicker />} />;
+    return <EmptyState size="section" icon={copy.icon} title={copy.empty} description={copy.hint} action={<RangePicker />} />;
   const top = shows[0]?.hours || 1;
   return (
     <div className={cx(SECTIONS, dimWhile(q.isPlaceholderData))}>
       <p className="text-secondary tabular">
-        {fmtHours(q.data.hours)} over {plural(q.data.plays, "episode play", "episode plays")}
+        {fmtHours(q.data.hours)} over {plural(q.data.plays, copy.play[0], copy.play[1])}
       </p>
       <div className={SIDE_COLUMNS}>
-        <Section title="Shows" description="By hours listened" labelledBy="podcast-shows">
-          <RowList label="Shows by hours">
+        <Section title={copy.groups} description="By hours listened" labelledBy="spoken-shows">
+          <RowList label={`${copy.groups} by hours`}>
             {shows.map((s, i) => (
               <Row
-                key={s.show ?? UNNAMED}
+                key={s.show ?? copy.unnamed}
                 rank={i + 1}
-                title={s.show ?? UNNAMED}
-                subtitle={`${plural(s.episodes, "episode", "episodes")}${s.lastPlayed ? ` · last played ${fmtAgo(s.lastPlayed)}` : ""}`}
-                art={{ src: null, kind: "podcast" }}
+                title={s.show ?? copy.unnamed}
+                subtitle={`${plural(s.episodes, copy.part[0], copy.part[1])}${s.lastPlayed ? ` · last played ${fmtAgo(s.lastPlayed)}` : ""}`}
+                art={{ src: null, kind: copy.art }}
                 value={fmtHours(s.hours)}
                 share={s.hours / top}
               />
             ))}
           </RowList>
         </Section>
-        <Section title="Latest episodes" labelledBy="podcast-recent">
-          <RowList label="Latest episodes">
+        <Section title={copy.latest} labelledBy="spoken-recent">
+          <RowList label={copy.latest}>
             {recent.map((e) => (
               <Row
                 key={`${e.ts}|${e.uri ?? e.episode}`}
-                title={e.episode ?? UNNAMED}
-                subtitle={`${e.show ?? UNNAMED} · ${fmtDate(e.ts, timezone)}`}
-                art={{ src: null, kind: "podcast" }}
+                title={e.episode ?? copy.unnamed}
+                subtitle={`${e.show ?? copy.unnamed} · ${fmtDate(e.ts, timezone)}`}
+                art={{ src: null, kind: copy.art }}
                 value={fmtHours(e.minutes / 60)}
               />
             ))}

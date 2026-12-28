@@ -1,13 +1,46 @@
-# encore
+# CLAUDE.md
 
-Self-hosted, single-user Spotify dashboard. Read [README.md](README.md) for setup and layout, [docs/api.md](docs/api.md) for the HTTP contract.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+encore is a self-hosted, single-user Spotify dashboard. [README.md](README.md) has setup and a directory map, [docs/api.md](docs/api.md) the HTTP contract and every metric definition, [docs/configuration.md](docs/configuration.md) the settings.
+
+## This fork
+
+`holfreij/encore` forks `mshll/encore` (remote `upstream`) to treat podcasts and audiobooks as full listening, not only music.
+
+- `gh pr create` targets upstream by default: always pass `--repo holfreij/encore`.
+- Keep changes small and local so upstream merges stay easy. Do not reformat or reorganise upstream code.
+- The repository is public: no server addresses, personal data or listening history in code, tests, commits or screenshots.
+- Use invented test data, never real Spotify API responses: Spotify's terms restrict what may be given to AI tools.
 
 ## Commands
 
 - `bun run dev`: API, jobs and the built UI on 8888. For UI work: `PORT=8889 bun run dev` plus `cd web && bun run dev`.
+- One test file, or one test: `bun test test/watcher.test.ts`, `bun test test/watcher.test.ts -t "resumed episode"`. The whole suite takes seconds; `--shard=1/3` splits it.
+- Without Bun installed, run any of these in the image the Dockerfile uses: `docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/app -w /app oven/bun:1.4.4 bun test`.
+- `test/web-insights.test.ts` "a milestone row" expects "Sep" and fails where the ICU data writes "Sept". It is not caused by your change.
+- `bun run import <dir>` imports an export folder into `DATABASE_PATH`.
 - Checks before every commit: `bun test`, `bun run typecheck`, `cd web && bun run typecheck && bun run build`.
 - Schema change: edit `src/db/schema.ts` (or `assistantSchema.ts`), then `bun run db:generate`. Never edit a migration that has shipped.
 - Merge a branch into `main` with a squash merge (`git merge --squash`), one commit per branch.
+
+## Architecture
+
+One Bun process (`src/main.ts`) serves the API and the built UI and runs the jobs, over one SQLite file. `src/services.ts` wires the long-lived objects; routes reach them through `c.var.deps`. Jobs live in `src/jobs/definitions.ts` and keep their state, including the watcher's current play, in the `job_state` table, so they survive a restart.
+
+**Everything is a row in `plays`**, from three sources that overlap. Keeping them from counting twice is the core of the ingest code:
+
+- `export` (`src/ingest/export`): Spotify's Extended Streaming History, the authority. An import deletes `api` and `live` rows inside each audio file's time range and inserts its own. Live plays older than the newest export row are ignored. If the parser rejects rows, that range loses its live plays without a replacement, so check `invalidRows`.
+- `live` (`src/ingest/live`): the watcher polls `/me/player` and `observe.ts`, a pure state machine, turns snapshots into finished plays with real listening time. `reconcile.ts` stores them.
+- `api`: the recently-played poll, a backstop for music the watcher missed. It has no `ms_played` and never contains podcasts or audiobooks. A `live` row replaces a matching `api` row (window in `src/plays/match.ts`).
+
+`dedupeKey` makes every insert idempotent: an existing row is left as it is, so fixing how a row is parsed does not repair rows already stored. Deleted plays leave a tombstone that blocks them from every source. `day`, `hour` and `weekday` are stored in the owner's time zone at insert.
+
+**Kinds.** `plays.kind` is `track`, `episode`, `audiobook` or the legacy `video`. Only tracks have a `track_uri` and a row in `tracks`; episodes and chapters carry `episode_uri`, `episode_name` and `show_name` (the book's title for an audiobook) on the play itself. Music statistics join `tracks` through `MUSIC` and `musicWhere` in `src/analytics/common.ts`, so they leave spoken audio out. Spoken audio is in `src/analytics/podcasts.ts`.
+
+**Audiobooks look like podcasts.** Both the export and the player write a book as `spotify:show:` with `spotify:episode:` chapters. The export tells them apart by its `audiobook_*` fields; live, `src/ingest/live/spoken.ts` decides from the history, then from a missing episode count. That last rule rests on one captured response from 2024.
+
+**Resumed listening.** The watcher credits a song first seen partway with its full position. For an episode or chapter it credits at most the time since the previous poll.
 
 ## Product rules
 
@@ -27,7 +60,7 @@ Self-hosted, single-user Spotify dashboard. Read [README.md](README.md) for setu
 ## Spotify
 
 - Every Web API call goes through `src/spotify/client.ts`: one paced queue, request calls before job calls, and a gate per endpoint.
-- Development-mode apps: batch endpoints are closed, search returns at most 10 items, and some endpoints have a daily quota counted per Spotify account. `GET /tracks/{id}` and `GET /artists/{id}` run out first. Do not call single-item lookups in loops; prefer data that list endpoints already return.
+- Personal apps: search returns at most 10 items, and some endpoints have an unpublished daily quota counted per Spotify account. Batch endpoints were closed in February 2026 and reopened in December 2026, but each item still costs quota, and this code does not use them. `GET /tracks/{id}` and `GET /artists/{id}` run out first. Do not call single-item lookups in loops; prefer data that list endpoints already return.
 - Album art comes from the public oEmbed endpoint, which is outside the Web API quota.
 
 ## Code

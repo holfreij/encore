@@ -82,6 +82,7 @@ export function App() {
           <Route path="/music/songs">{() => <Music tab="songs" />}</Route>
           <Route path="/music/forgotten">{() => <Music tab="forgotten" />}</Route>
           <Route path="/music/podcasts">{() => <Music tab="podcasts" />}</Route>
+          <Route path="/music/audiobooks">{() => <Music tab="audiobooks" />}</Route>
 
           <Route path="/patterns">
             <Redirect to="/patterns/when" replace />

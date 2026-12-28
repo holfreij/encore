@@ -9,3 +9,5 @@ web/dist
 web/node_modules
 coverage
 .DS_Store
+.claude/
+CLAUDE.local.md

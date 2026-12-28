@@ -29,7 +29,8 @@ export class PlayerApi {
   constructor(private readonly spotify: SpotifyClient) {}
 
   state(): Promise<PlaybackState | null> {
-    return this.spotify.request<PlaybackState | null>("GET", "/me/player");
+    // Without additional_types Spotify answers a podcast or audiobook with no item.
+    return this.spotify.request<PlaybackState | null>("GET", "/me/player?additional_types=track,episode");
   }
 
   async devices(): Promise<SpotifyDevice[]> {

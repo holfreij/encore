@@ -32,6 +32,7 @@ export { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 export { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 export { CompassIcon } from "@phosphor-icons/react/dist/csr/Compass";
 export { TrophyIcon } from "@phosphor-icons/react/dist/csr/Trophy";
+export { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
 export { MicrophoneIcon } from "@phosphor-icons/react/dist/csr/Microphone";
 export { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 export { VinylRecordIcon } from "@phosphor-icons/react/dist/csr/VinylRecord";

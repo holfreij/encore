@@ -3,10 +3,11 @@ import { getJobState } from "../../jobs/state";
 import type { PlayerApi } from "../../player/api";
 import type { SettingsSource } from "../../settings/settings";
 import { SpotifyBlockedError, SpotifyNotConnectedError } from "../../spotify/errors";
-import type { PlaybackState, SpotifyTrack } from "../../spotify/types";
+import { isSpokenItem, isTrackItem, type PlaybackState, type SpotifyTrack } from "../../spotify/types";
 import { saveSpotifyTrack } from "./enrich";
 import { step, type FinishedPlay, type Observation, type Snapshot } from "./observe";
 import { recordLivePlays, type LiveResult } from "./reconcile";
+import { spokenFrom } from "./spoken";
 
 export type WatchEvent = { type: "started"; observation: Observation } | { type: "finished"; play: FinishedPlay };
 
@@ -22,10 +23,14 @@ export type NowPlaying = {
 
 export const WATCH_JOB = "watch";
 
-function snapshotOf(state: PlaybackState | null): Snapshot | null {
-  if (!state || state.currently_playing_type !== "track" || !state.item?.uri?.startsWith("spotify:track:")) return null;
+function snapshotOf(db: Db, state: PlaybackState | null, current: Observation | null): Snapshot | null {
+  if (!state?.item?.uri || state.currently_playing_type === "ad") return null;
+  const { item } = state;
+  const spoken = isSpokenItem(item) ? (current?.trackUri === item.uri && current.spoken) || spokenFrom(db, item) : undefined;
+  if (!spoken && !isTrackItem(item)) return null;
   return {
     trackUri: state.item.uri,
+    ...(spoken ? { spoken } : {}),
     durationMs: state.item.duration_ms,
     progressMs: state.progress_ms ?? 0,
     isPlaying: state.is_playing,
@@ -47,6 +52,7 @@ export class Watcher {
   private failures = 0;
   private inFlight: Promise<Record<string, unknown>> | null = null;
   private settleUntil = 0;
+  private lastLookAt: number | null = null;
   private readonly listeners: ((event: WatchEvent) => void)[] = [];
 
   constructor(
@@ -104,7 +110,7 @@ export class Watcher {
     if (this.now() < this.settleUntil) maxAgeMs = Math.min(maxAgeMs, SETTLE_MAX_AGE_MS);
     if ((!this.latest || this.now() - this.latest.at > maxAgeMs) && this.now() >= this.blockedUntil) await this.tick().catch((error: unknown) => console.error(`[watch] refresh failed: ${error instanceof Error ? error.message : error}`));
     const state = this.latest?.state ?? null;
-    const item = state?.currently_playing_type === "track" ? state.item : null;
+    const item = state?.item && isTrackItem(state.item) ? state.item : null;
     const progress = state?.progress_ms ?? null;
     const extrapolated = progress !== null && state?.is_playing && item ? Math.min(item.duration_ms, progress + (this.now() - this.latest!.at)) : progress;
     return {
@@ -139,13 +145,14 @@ export class Watcher {
   }
 
   private advance(state: PlaybackState | null, now: number): LiveResult & { playing: boolean } {
-    const snap = snapshotOf(state);
+    const snap = snapshotOf(this.db, state, this.current);
     const settings = this.settings.get();
     const { watcherIdleMs } = settings;
     const staleMs = 2 * watcherIdleMs + 30_000;
-    const { current, finished } = step(this.current, snap, now, staleMs);
+    const { current, finished } = step(this.current, snap, now, staleMs, this.lastLookAt === null ? 0 : now - this.lastLookAt);
+    this.lastLookAt = now;
     const started = current && current.startedAt !== this.current?.startedAt ? current : null;
-    if (started && state?.item) saveSpotifyTrack(this.db, state.item);
+    if (started && state?.item && isTrackItem(state.item)) saveSpotifyTrack(this.db, state.item);
     const result = finished.length ? recordLivePlays(this.db, finished, settings) : { inserted: 0, replacedApi: 0, coveredByExport: 0 };
     this.current = current;
     for (const play of finished) this.emit({ type: "finished", play });

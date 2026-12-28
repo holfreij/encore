@@ -61,6 +61,7 @@ export const MUSIC_TABS: SurfaceTab[] = [
   { path: "/music/songs", label: "Songs", owns: ["/music/song/"] },
   { path: "/music/forgotten", label: "Forgotten" },
   { path: "/music/podcasts", label: "Podcasts" },
+  { path: "/music/audiobooks", label: "Audiobooks" },
 ];
 
 export const PATTERN_TABS: SurfaceTab[] = [
