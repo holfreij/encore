@@ -17,8 +17,8 @@ const byName = (a: string | null, b: string | null) => Number(a === null) - Numb
 
 const SHOW_ORDER: Record<ShowSort, (a: SpokenRow, b: SpokenRow) => number> = {
   hours: (a, b) => b.hours - a.hours,
-  recent: (a, b) => newest(a.lastPlayed, b.lastPlayed),
-  first: (a, b) => newest(a.firstPlayed, b.firstPlayed),
+  recent: (a, b) => newest(a.lastEver, b.lastEver),
+  first: (a, b) => newest(a.firstEver, b.firstEver),
   parts: (a, b) => b.episodes - a.episodes,
   name: (a, b) => byName(a.show, b.show),
 };

@@ -39,7 +39,7 @@ function sorts(parts: string): { value: ShowSort; label: string }[] {
 const FILTERS: Record<SpokenKind, { value: ShowFilter; label: string }[]> = {
   podcasts: [
     { value: "all", label: "All shows" },
-    { value: "active", label: "Played this month" },
+    { value: "active", label: "Played lately" },
     { value: "paused", label: "Not played lately" },
     { value: "tried", label: "Only tried" },
   ],
@@ -117,12 +117,14 @@ function Shows({ kind, shows }: { kind: SpokenKind; shows: SpokenRow[] }) {
   const shown = all ? found : found.slice(0, FIRST_ROWS);
   const measure = (s: SpokenRow) => (sort === "parts" ? s.episodes : s.hours);
   const top = Math.max(...found.map(measure), 0) || 1;
-  /** The date leads when the list is in its order: a narrow row cuts off what comes second. */
+  /** A place in a searched or filtered list is no rank. */
+  const ranked = (sort === "hours" || sort === "parts") && filter === "all" && !text;
+  /** Dates are all time, like the filters, whatever the range. The date leads when the list is in its order: a narrow row cuts off what comes second. */
   const subtitle = (s: SpokenRow) => {
     const parts = plural(s.episodes, copy.part[0], copy.part[1]);
-    if (sort === "first" && s.firstPlayed) return `First played ${fmtDate(s.firstPlayed, timezone)} · ${parts}`;
-    if (sort === "recent" && s.lastPlayed) return `Last played ${fmtAgo(s.lastPlayed)} · ${parts}`;
-    return s.lastPlayed ? `${parts} · last played ${fmtAgo(s.lastPlayed)}` : parts;
+    if (sort === "first") return `First played ${fmtDate(s.firstEver, timezone)} · ${parts}`;
+    if (sort === "recent") return `Last played ${fmtAgo(s.lastEver)} · ${parts}`;
+    return `${parts} · last played ${fmtAgo(s.lastEver)}`;
   };
   return (
     <Section title={copy.groups} labelledBy="spoken-shows">
@@ -143,7 +145,7 @@ function Shows({ kind, shows }: { kind: SpokenKind; shows: SpokenRow[] }) {
             <Row
               key={s.show ?? copy.unnamed}
               to={s.show === null ? undefined : showPath(kind, s.show)}
-              rank={sort === "hours" || sort === "parts" ? i + 1 : undefined}
+              rank={ranked ? i + 1 : undefined}
               title={s.show ?? copy.unnamed}
               subtitle={subtitle(s)}
               art={{ src: null, kind: copy.art }}

@@ -1027,7 +1027,7 @@ export type ShowPage = {
 export type Podcasts = {
   hours: number;
   plays: number;
-  shows: { show: string | null; hours: number; plays: number; episodes: number; finished: number; firstPlayed: string | null; lastPlayed: string | null; state: SpokenState }[];
+  shows: { show: string | null; hours: number; plays: number; episodes: number; finished: number; firstPlayed: string | null; lastPlayed: string | null; state: SpokenState; firstEver: string; lastEver: string }[];
   recent: { ts: string; day: string; show: string | null; episode: string | null; uri: string | null; minutes: number }[];
 };
 

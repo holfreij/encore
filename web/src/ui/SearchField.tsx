@@ -4,7 +4,7 @@ import { cx } from "./cx";
 import { Input } from "./Field";
 import { MagnifyingGlassIcon, XIcon } from "./icons";
 
-/** A search box that reports its text after a short pause in typing, so each keystroke does not refetch. */
+/** A search box that reports its text, trimmed, after a short pause in typing, so each keystroke does not refetch. */
 export function SearchField({
   value,
   onChange,
@@ -22,9 +22,10 @@ export function SearchField({
   className?: string;
 }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  // A pause after a space reports the text without it; the box keeps the space for the next word.
+  useEffect(() => setText((now) => (now.trim() === value ? now : value)), [value]);
   useEffect(() => {
-    const t = setTimeout(() => text !== value && onChange(text), 250);
+    const t = setTimeout(() => text.trim() !== value && onChange(text.trim()), 250);
     return () => clearTimeout(t);
   }, [text, value, onChange]);
   return (

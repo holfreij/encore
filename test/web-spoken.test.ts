@@ -4,21 +4,21 @@ import { showPath } from "../web/src/app/paths";
 import { trailFor } from "../web/src/app/nav";
 import { pickParts, pickShows, type SpokenRow } from "../web/src/lib/spoken";
 
-const show = (name: string | null, extra: Partial<SpokenRow> = {}): SpokenRow => ({ show: name, hours: 1, plays: 1, episodes: 1, finished: 0, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", state: "active", ...extra });
+const show = (name: string | null, extra: Partial<SpokenRow> = {}): SpokenRow => ({ show: name, hours: 1, plays: 1, episodes: 1, finished: 0, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", state: "active", firstEver: "2026-01-01T00:00:00Z", lastEver: "2026-01-01T00:00:00Z", ...extra });
 const part = (name: string, extra: Partial<SpokenPart> = {}): SpokenPart => ({ uri: name, episode: name, minutes: 1, plays: 1, finished: false, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", ...extra });
 const names = (rows: SpokenRow[]) => rows.map((r) => r.show);
 
 describe("the list of shows", () => {
-  const a = show("Alpha", { hours: 1, episodes: 9, lastPlayed: "2026-03-01T00:00:00Z", firstPlayed: "2020-01-01T00:00:00Z" });
-  const b = show("Béta", { hours: 5, episodes: 2, lastPlayed: "2026-01-01T00:00:00Z", firstPlayed: "2025-01-01T00:00:00Z", state: "paused" });
-  const none = show(null, { hours: 3, episodes: 1, lastPlayed: null, firstPlayed: null, state: "tried" });
+  const a = show("Alpha", { hours: 1, episodes: 9, lastEver: "2026-03-01T00:00:00Z", firstEver: "2020-01-01T00:00:00Z" });
+  const b = show("Béta", { hours: 5, episodes: 2, lastEver: "2026-01-01T00:00:00Z", firstEver: "2025-01-01T00:00:00Z", state: "paused" });
+  const none = show(null, { hours: 3, episodes: 1, lastEver: "2025-06-01T00:00:00Z", firstEver: "2022-01-01T00:00:00Z", state: "tried" });
   const rows = [a, b, none];
 
-  test("sorts by each choice, and what has no date or name goes last", () => {
+  test("sorts by each choice, and what has no name goes last", () => {
     const by = (sort: Parameters<typeof pickShows>[1]["sort"]) => names(pickShows(rows, { sort, filter: "all" }));
     expect(by("hours")).toEqual(["Béta", null, "Alpha"]);
     expect(by("recent")).toEqual(["Alpha", "Béta", null]);
-    expect(by("first")).toEqual(["Béta", "Alpha", null]);
+    expect(by("first")).toEqual(["Béta", null, "Alpha"]);
     expect(by("parts")).toEqual(["Alpha", "Béta", null]);
     expect(by("name")).toEqual(["Alpha", "Béta", null]);
   });

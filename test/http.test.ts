@@ -80,6 +80,21 @@ describe("http", () => {
     expect((await get("/api/stats/years?a=99")).status).toBe(400);
   });
 
+  test("a show's page and state over HTTP, current as soon as it is played", async () => {
+    const { db, get } = signedIn();
+    const episode = (at: string, name: string) => play(at, null as unknown as string, 600_000, { kind: "episode", source: "live", episodeUri: `spotify:episode:${name}`, episodeName: name, showName: "50% A/B" });
+    const page = `/api/entities/show?kind=episode&name=${encodeURIComponent("50% A/B")}`;
+    seed(db, [], [episode("2020-01-01T10:00:00Z", "e1")]);
+    expect(await (await get(page)).json()).toMatchObject({ show: "50% A/B", state: "paused", totals: { plays: 1 } });
+    seed(db, [], [episode("2020-01-02T10:00:00Z", "e2")]);
+    expect(await (await get(page)).json()).toMatchObject({ totals: { plays: 2 } });
+
+    expect(await (await get("/api/stats/podcasts?limit=1000&recent=1")).json()).toMatchObject({ shows: [{ state: "paused", episodes: 2 }], recent: [{ episode: "e2" }] });
+    expect((await get("/api/entities/show?kind=audiobook&name=x")).status).toBe(404);
+    expect((await get("/api/entities/show?kind=track&name=x")).status).toBe(400);
+    expect((await get("/api/stats/podcasts?recent=101")).status).toBe(400);
+  });
+
   test("history filters by outcome", async () => {
     const { db, get } = signedIn();
     seed(db, [track("a", "A", "Artist", null, { durationMs: 200_000 })], [play("2026-01-01T10:00:00Z", uri("a"), 5_000, { skipped: true }), play("2026-01-01T11:00:00Z", uri("a"), 200_000)]);

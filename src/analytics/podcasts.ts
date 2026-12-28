@@ -45,13 +45,13 @@ const PART = sql.raw("coalesce(p.episode_uri, p.episode_name)");
 const ENDED = sql.raw("p.reason_end = 'trackdone'");
 
 /** The all-time standing of every show, or of one: a few seconds of a chapter do not count as the latest one. */
-function standings(db: Db, kind: SpokenKind, today: string, show?: string): Map<string | null, SpokenState> {
-  const rows = db.all<{ show: string | null; ms: number; last_day: string; ended_last: number | null }>(sql`
+function standings(db: Db, kind: SpokenKind, today: string, show?: string) {
+  const rows = db.all<{ show: string | null; ms: number; last_day: string; first_ts: number; last_ts: number; ended_last: number | null }>(sql`
     with own as (select p.id, p.ts, p.day, p.show_name as show, ${EPISODE_MS} as ms, ${ENDED} as ended from plays p
       where ${playsWhere(kind, {}, show === undefined ? undefined : sql`p.show_name = ${show}`)})
-    select show, sum(ms) as ms, max(day) as last_day, max(case when place = 1 and ms >= 60000 then ended end) as ended_last
+    select show, sum(ms) as ms, max(day) as last_day, min(ts) as first_ts, max(ts) as last_ts, max(case when place = 1 and ms >= 60000 then ended end) as ended_last
     from (select *, row_number() over (partition by show order by ms >= 60000 desc, ts desc, id desc) as place from own) group by show`);
-  return new Map(rows.map((r) => [r.show, spokenState(kind, { ms: r.ms, lastDay: r.last_day, endedLast: r.ended_last === 1 }, today)]));
+  return new Map(rows.map((r) => [r.show, { state: spokenState(kind, { ms: r.ms, lastDay: r.last_day, endedLast: r.ended_last === 1 }, today), firstEver: iso(r.first_ts)!, lastEver: iso(r.last_ts)! }]));
 }
 
 /** Hours of podcasts and audiobooks, which the music figures leave out. */
@@ -70,12 +70,12 @@ function spoken(db: Db, kind: SpokenKind, { range, limit, recent: latest = limit
   const recent = db.all<{ ts: number; day: string; show: string | null; episode: string | null; uri: string | null; ms: number }>(sql`
     select p.ts, p.day, p.show_name as show, p.episode_name as episode, p.episode_uri as uri, ${EPISODE_MS} as ms
     from plays p where ${where} order by p.ts desc, p.id desc limit ${latest}`);
-  const states = today ? standings(db, kind, today) : null;
+  const standing = today ? standings(db, kind, today) : null;
   const total = db.all<{ ms: number | null; plays: number }>(sql`select sum(${EPISODE_MS}) as ms, count(*) as plays from plays p where ${where}`)[0]!;
   return {
     hours: hours(total.ms ?? 0),
     plays: total.plays,
-    shows: shows.map((s) => ({ show: s.show, hours: hours(s.ms), plays: s.plays, episodes: s.episodes, finished: s.finished, firstPlayed: iso(s.first_ts), lastPlayed: iso(s.last_ts), ...(states && { state: states.get(s.show)! }) })),
+    shows: shows.map((s) => ({ show: s.show, hours: hours(s.ms), plays: s.plays, episodes: s.episodes, finished: s.finished, firstPlayed: iso(s.first_ts), lastPlayed: iso(s.last_ts), ...standing?.get(s.show) })),
     recent: recent.map((r) => ({ ts: iso(r.ts)!, day: r.day, show: r.show, episode: r.episode, uri: r.uri, minutes: r.ms / 60_000 })),
   };
 }
@@ -102,7 +102,7 @@ export function spokenShow(db: Db, kind: SpokenKind, { show, range, period, toda
   const sum = (key: "ms" | "plays" | "listens") => timeline.reduce((n, t) => n + t[key], 0);
   return {
     show,
-    state: standings(db, kind, today, show).get(show)!,
+    state: standings(db, kind, today, show).get(show)!.state,
     totals: { hours: hours(sum("ms")), plays: sum("plays"), listens: sum("listens") },
     allTime: {
       hours: hours(own.ms),

@@ -60,7 +60,7 @@ Runs live in memory: a restart ends them.
 ## Metric definitions
 
 - **How fresh**: `/api/stats/*` and `/api/entities/*` answer from the last result while the data behind it is unchanged. Imports, deleted or restored plays, aliases, tags and settings show at once; a play the watcher or the poll adds may take 15 minutes. `week`, `on-repeat`, `finds`, `podcasts`, `audiobooks`, `/api/entities/show` and `/api/history` are always current. The same lag holds for the songs `/api/living` says a refresh would add. Those and `forgotten`, which count days back from now, move on every hour.
-- **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts`, `/api/stats/audiobooks` and the overview's `spoken`. `/api/history` can show them with `kind`.
+- **Music play**: a row with `kind = "track"` from the export or the API. The content sets the kind, not the file: in `Streaming_History_Video_*.json`, music videos are music plays and video podcasts are podcast episodes. Podcast episodes and audiobooks are stored but excluded from all `/api/stats/*` and `/api/entities/*` numbers except `/api/stats/podcasts`, `/api/stats/audiobooks`, `/api/entities/show` and the overview's `spoken`. `/api/history` can show them with `kind`.
 - **Play**: one row. Includes very short plays.
 - **Listen**: a music play with `ms_played >= 30000` (export and live rows) or any API row. The Spotify recently-played API only reports plays it counted, and it does not give `ms_played`.
 - **Hours**: sum of `ms_played`. API rows have no `ms_played`, so they count the track's full `duration_ms` once known (from the poll itself or enrichment), else 0.
@@ -804,15 +804,15 @@ No range. Params: `a`, `b` (years, 1900-2999). Default `b` is the latest year wi
 
 ### `GET /api/stats/podcasts`
 
-Params: `limit` (1-1000, default 20) shows, `recent` (1-100, default `limit`) latest episodes. An episode's `minutes` is exact time played (not rounded), like `hours`.
+Params: `limit` (1-1000, default 20) shows, `recent` (1-100, default `limit`, at most 100) latest episodes. An episode's `minutes` is exact time played (not rounded), like `hours`.
 
 ```json
 { "hours": 0.17, "plays": 34,
-  "shows": [{ "show": "Show", "hours": 0.07, "plays": 1, "episodes": 1, "finished": 0, "firstPlayed": "...", "lastPlayed": "...", "state": "active" }],
+  "shows": [{ "show": "Show", "hours": 0.07, "plays": 1, "episodes": 1, "finished": 0, "firstPlayed": "...", "lastPlayed": "...", "state": "active", "firstEver": "...", "lastEver": "..." }],
   "recent": [{ "ts": "...", "day": "2025-07-25", "show": "Show", "episode": "Episode", "uri": "spotify:episode:...", "minutes": 4 }] }
 ```
 
-`finished` counts the episodes that played to their end (`trackdone`) in the range. `state` is about all time: `tried` (under 5 minutes in all), `active` (played in the last 30 days), else `paused`; a book can also be `finished`: an hour or more, the latest chapter with a minute or more played to its end, and nothing for 7 days. That is a guess, because the history does not say how many chapters a book has.
+`finished` counts the episodes that played to their end (`trackdone`) in the range. `firstPlayed` and `lastPlayed` are in the range; `firstEver`, `lastEver` and `state` are about all time. `state` is `tried` (under 5 minutes in all), `active` (played in the last 30 days), else `paused`; a book can also be `finished`: an hour or more, the latest chapter with a minute or more played to its end, and nothing for 7 days. That is a guess, because the history does not say how many chapters a book has.
 
 ### `GET /api/stats/audiobooks`
 
@@ -944,7 +944,7 @@ Work with zero tags (empty `totals`/`series`, `null` energy). Tags attach to son
 
 All accept `from`/`to` and `period` (timeline bucket, default `month`). `404 not_found` when the entity has no music plays in the range.
 
-Every page has `standing` (`EntityStanding`): where the entity stands in all listening, all time, whatever the range.
+Every page but `/show` has `standing` (`EntityStanding`): where the entity stands in all listening, all time, whatever the range.
 
 ```json
 "standing": { "rank": 1, "share": 0.082, "firstPlayed": "2024-12-06T12:19:36.000Z", "lastPlayed": "2026-11-09T12:49:01.000Z",

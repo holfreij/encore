@@ -322,7 +322,9 @@ describe("a show or book", () => {
     expect(states(podcasts(d, { range: {}, limit: 10, today }))).toEqual({ Tried: "tried", Active: "active", Paused: "paused" });
     expect(states(audiobooks(d, { range: {}, limit: 10, today }))).toEqual({ Done: "finished", "Between chapters": "active", Left: "paused" });
     // The state is about all time, whatever the range shows.
-    expect(states(audiobooks(d, { range: { to: "2026-03-01" }, limit: 10, today }))).toEqual({ Left: "paused" });
+    const early = audiobooks(d, { range: { to: "2026-03-01" }, limit: 10, today });
+    expect(states(early)).toEqual({ Left: "paused" });
+    expect(early.shows[0]).toMatchObject({ lastPlayed: "2026-03-01T10:00:00.000Z", firstEver: "2026-03-01T10:00:00.000Z", lastEver: "2026-03-02T10:00:00.000Z" });
   });
 
   test("its page: the range's listening, all-time standing, and every episode", () => {

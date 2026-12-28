@@ -139,12 +139,12 @@ export const statsRoutes = new Hono<Env>()
   .get("/podcasts", (c) => {
     const { db, settings, now } = c.var.deps;
     const q = parse(spokenQuery, c.req.query());
-    return c.json(podcasts(db, { range: range(q), limit: q.limit, recent: q.recent, today: localTime(now(), settings.get().timezone).day }));
+    return c.json(podcasts(db, { range: range(q), limit: q.limit, recent: q.recent ?? Math.min(q.limit, 100), today: localTime(now(), settings.get().timezone).day }));
   })
   .get("/audiobooks", (c) => {
     const { db, settings, now } = c.var.deps;
     const q = parse(spokenQuery, c.req.query());
-    return c.json(audiobooks(db, { range: range(q), limit: q.limit, recent: q.recent, today: localTime(now(), settings.get().timezone).day }));
+    return c.json(audiobooks(db, { range: range(q), limit: q.limit, recent: q.recent ?? Math.min(q.limit, 100), today: localTime(now(), settings.get().timezone).day }));
   })
   .get("/timeseries", (c) => {
     const q = parse(ranged({ period }), c.req.query());
