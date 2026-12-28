@@ -6,6 +6,7 @@ import { DitherHeatmap, HeatLegend, type HeatCell } from "../charts/DitherHeatma
 import { DitherMeter } from "../charts/DitherMeter";
 import { InlineColumns, InlineFact } from "../charts/Inline";
 import { fmtHour, fmtHours, fmtHoursValue, fmtCompact, fmtInt, WEEKDAYS, WEEKDAYS_SHORT } from "../lib/format";
+import { nothingIn, useListening, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { useDesktop } from "../lib/useMedia";
 import { cx } from "../ui/cx";
@@ -16,6 +17,7 @@ import { ArtistRow, RowList, RowSkeleton, TrackRow } from "../ui/Rows";
 import { ChartSkeleton, Skeleton } from "../ui/Skeleton";
 import { StatStrip, type StatItem } from "../ui/Stat";
 import { EmptyState, ErrorState } from "../ui/States";
+import { NameList } from "./NameList";
 import { PatternsFrame } from "./PatternsFrame";
 import { CalendarSection } from "./when/Calendar";
 import { SessionsSection } from "./when/Sessions";
@@ -81,49 +83,57 @@ function Heatmap({ days, metric, selected, onSelect }: { days: Cell[][]; metric:
   );
 }
 
-function SlotDetail({ slot, cell, range }: { slot: Slot; cell: Cell; range: Range }) {
+function SlotDetail({ slot, cell, range, of }: { slot: Slot; cell: Cell; range: Range; of: Listening }) {
+  return (
+    <Section title={slotTitle(slot)} description={cell.plays === 0 ? undefined : `${fmtHours(cell.hours)} over ${fmtInt(cell.plays)} ${cell.plays === 1 ? "play" : "plays"}`} labelledBy="when-slot">
+      {cell.plays === 0 ? (
+        <EmptyState size="inline" title="Nothing played in this hour" />
+      ) : of === "music" ? (
+        <SlotMusic slot={slot} cell={cell} range={range} />
+      ) : (
+        <NameList of={of} range={range} at={slot} limit={10} where={slotTitle(slot)} />
+      )}
+    </Section>
+  );
+}
+
+function SlotMusic({ slot, cell, range }: { slot: Slot; cell: Cell; range: Range }) {
   const at = { weekday: slot.weekday, hour: slot.hour };
   const songs = useTopTracks(range, 5, at, cell.plays > 0);
   const artists = useTopArtists(range, 5, at);
   const songMax = songs.data?.items[0]?.hours || 1;
   const artistMax = artists.data?.items[0]?.hours || 1;
   return (
-    <Section title={slotTitle(slot)} description={cell.plays === 0 ? undefined : `${fmtHours(cell.hours)} over ${fmtInt(cell.plays)} ${cell.plays === 1 ? "play" : "plays"}`} labelledBy="when-slot">
-      {cell.plays === 0 ? (
-        <EmptyState size="inline" title="Nothing played in this hour" />
-      ) : (
-        <div className="grid gap-8 @min-[960px]/page:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="font-medium text-secondary">Songs</h3>
-            {songs.isError ? (
-              <ErrorState size="inline" error={songs.error} onRetry={() => songs.refetch()} />
-            ) : !songs.data ? (
-              <RowSkeleton rows={5} rank />
-            ) : (
-              <RowList label={`Top songs, ${slotTitle(slot)}`}>
-                {songs.data.items.map((s, i) => (
-                  <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtHours(s.hours)} share={s.hours / songMax} />
-                ))}
-              </RowList>
-            )}
-          </div>
-          <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="font-medium text-secondary">Artists</h3>
-            {artists.isError ? (
-              <ErrorState size="inline" error={artists.error} onRetry={() => artists.refetch()} />
-            ) : !artists.data ? (
-              <RowSkeleton rows={5} rank />
-            ) : (
-              <RowList label={`Top artists, ${slotTitle(slot)}`}>
-                {artists.data.items.map((a, i) => (
-                  <ArtistRow key={a.artist} artist={a} rank={i + 1} value={fmtHours(a.hours)} share={a.hours / artistMax} />
-                ))}
-              </RowList>
-            )}
-          </div>
-        </div>
-      )}
-    </Section>
+    <div className="grid gap-8 @min-[960px]/page:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-2">
+        <h3 className="font-medium text-secondary">Songs</h3>
+        {songs.isError ? (
+          <ErrorState size="inline" error={songs.error} onRetry={() => songs.refetch()} />
+        ) : !songs.data ? (
+          <RowSkeleton rows={5} rank />
+        ) : (
+          <RowList label={`Top songs, ${slotTitle(slot)}`}>
+            {songs.data.items.map((s, i) => (
+              <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtHours(s.hours)} share={s.hours / songMax} />
+            ))}
+          </RowList>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        <h3 className="font-medium text-secondary">Artists</h3>
+        {artists.isError ? (
+          <ErrorState size="inline" error={artists.error} onRetry={() => artists.refetch()} />
+        ) : !artists.data ? (
+          <RowSkeleton rows={5} rank />
+        ) : (
+          <RowList label={`Top artists, ${slotTitle(slot)}`}>
+            {artists.data.items.map((a, i) => (
+              <ArtistRow key={a.artist} artist={a} rank={i + 1} value={fmtHours(a.hours)} share={a.hours / artistMax} />
+            ))}
+          </RowList>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -145,8 +155,8 @@ function ByWeekday({ days, metric }: { days: Cell[][]; metric: Metric }) {
   );
 }
 
-function ClockView({ range }: { range: Range }) {
-  const q = useClock(range);
+function ClockView({ range, of }: { range: Range; of: Listening }) {
+  const q = useClock(range, of);
   const [metric, setMetric] = useState<Metric>("hours");
   const [picked, setPicked] = useState<Slot | null>(null);
   const cells = q.data?.cells;
@@ -170,7 +180,7 @@ function ClockView({ range }: { range: Range }) {
 
   const hours = cells.reduce((s, c) => s + c.hours, 0);
   const plays = cells.reduce((s, c) => s + c.plays, 0);
-  if (plays === 0) return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see when you listen." action={<RangePicker />} />;
+  if (plays === 0) return <EmptyState size="section" title={nothingIn(of)} description="Pick a wider range to see when you listen." action={<RangePicker />} />;
 
   const top = peak(cells, metric)!;
   const slot = picked ?? { weekday: top.weekday, hour: top.hour };
@@ -210,10 +220,10 @@ function ClockView({ range }: { range: Range }) {
         </div>
       </StatStrip>
       <div className={SIDE_COLUMNS}>
-        <SlotDetail slot={slot} cell={cell} range={range} />
+        <SlotDetail slot={{ weekday: slot.weekday, hour: slot.hour }} cell={cell} range={range} of={of} />
         <div className={SECTIONS}>
           <ByWeekday days={days} metric={metric} />
-          <SessionsSection range={range} />
+          <SessionsSection range={range} of={of} />
         </div>
       </div>
     </div>
@@ -222,11 +232,12 @@ function ClockView({ range }: { range: Range }) {
 
 export function When() {
   const { range } = useRange();
+  const [of] = useListening();
   return (
     <PatternsFrame icon={ClockIcon} firstUse="Once plays come in, this shows the hours and weekdays you listen most.">
       <div className={SECTIONS}>
-        <ClockView range={range} />
-        <CalendarSection />
+        <ClockView key={`clock-${of}`} range={range} of={of} />
+        <CalendarSection key={`calendar-${of}`} of={of} />
       </div>
     </PatternsFrame>
   );

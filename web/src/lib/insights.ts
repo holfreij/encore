@@ -17,10 +17,10 @@ export function fmtMinutes(minutes: number): string {
 export const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 
 /** A milestone as a row: what passed it, the threshold as its figure, and the line under the title. */
-export function milestoneText(m: Milestone): { title: string; figure: string; detail: string } {
+export function milestoneText(m: Milestone, all = "All music"): { title: string; figure: string; detail: string } {
   if (m.kind === "song") return { title: m.song.name, figure: ordinal(m.threshold), detail: `${m.song.artist} · ${fmtDay(m.day)}` };
   if (m.kind === "artist") return { title: m.artist, figure: `${fmtInt(m.threshold)} h`, detail: fmtDay(m.day) };
-  return { title: "All music", figure: `${fmtInt(m.threshold)} h`, detail: fmtDay(m.day) };
+  return { title: all, figure: `${fmtInt(m.threshold)} h`, detail: fmtDay(m.day) };
 }
 
 function recordText(r: RecordSet): string {

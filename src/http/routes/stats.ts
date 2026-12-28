@@ -11,6 +11,7 @@ import { forgotten, onThisDay } from "../../analytics/recall";
 import { MOMENT_CLASSES, momentSplit, skipContext, skips } from "../../analytics/skips";
 import { resultsOf } from "../../analytics/remember";
 import { search } from "../../analytics/search";
+import { LISTENING, topNames } from "../../analytics/listening";
 import { audiobooks, podcasts, spokenShow } from "../../analytics/podcasts";
 import { weekMoments } from "../../analytics/moments";
 import { milestones, records, streaks } from "../../analytics/records";
@@ -44,7 +45,14 @@ const year = z.coerce.number().int().min(1900).max(2999);
 const period = z.enum(["day", "week", "month", "year"]).default("month");
 const top = ranged({ limit: int(1, 200, 50), offset: int(0, 1_000_000, 0), sort: z.enum(["hours", "listens", "plays"]).default("hours"), q: z.string().trim().min(1).max(200).optional() });
 const spokenQuery = ranged({ limit: int(1, 1000, 20), recent: z.coerce.number().int().min(1).max(100).optional() });
+const of = z.enum(LISTENING).default("music");
 const topAt = top.extend({ weekday: z.coerce.number().int().min(1).max(7).optional(), hour: z.coerce.number().int().min(0).max(23).optional() });
+
+/** The query of a figure that takes only a range and what it counts. */
+function rangedOf(query: Record<string, string>) {
+  const q = parse(ranged({ of }), query);
+  return { range: range(q), of: q.of };
+}
 
 function found<T>(value: T | null): T {
   if (value === null) throw new ApiError(404, "not_found", "No plays found");
@@ -90,18 +98,18 @@ export const statsRoutes = new Hono<Env>()
     const q = parse(z.object({ limit: int(1, 20, 5) }), c.req.query());
     return c.json(onRepeat(db, { today: localTime(now(), settings.get().timezone).day, limit: q.limit }));
   })
-  .get("/discovery", (c) => c.json(discovery(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
+  .get("/discovery", (c) => c.json(discovery(c.var.deps.db, rangedOf(c.req.query()))))
   .get("/discovery/month", (c) => {
-    const q = parse(z.object({ month, limit: int(1, 100, 20) }), c.req.query());
+    const q = parse(z.object({ month, limit: int(1, 100, 20), of }), c.req.query());
     return c.json(monthDiscoveries(c.var.deps.db, q));
   })
   .get("/comebacks", (c) => {
-    const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
-    return c.json(comebacks(c.var.deps.db, { range: range(q), limit: q.limit }));
+    const q = parse(ranged({ limit: int(1, 100, 20), of }), c.req.query());
+    return c.json(comebacks(c.var.deps.db, { range: range(q), limit: q.limit, of: q.of }));
   })
   .get("/loyalty", (c) => {
-    const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
-    return c.json(loyalty(c.var.deps.db, { range: range(q), limit: q.limit }));
+    const q = parse(ranged({ limit: int(1, 100, 20), of }), c.req.query());
+    return c.json(loyalty(c.var.deps.db, { range: range(q), limit: q.limit, of: q.of }));
   })
   .get("/rotation", (c) => {
     const { db, settings, now } = c.var.deps;
@@ -115,18 +123,18 @@ export const statsRoutes = new Hono<Env>()
   })
   .get("/streaks", (c) => {
     const { db, settings, now } = c.var.deps;
-    const q = parse(ranged({ limit: int(1, 50, 5) }), c.req.query());
-    return c.json(streaks(db, { range: range(q), today: localTime(now(), settings.get().timezone).day, limit: q.limit }));
+    const q = parse(ranged({ limit: int(1, 50, 5), of }), c.req.query());
+    return c.json(streaks(db, { range: range(q), today: localTime(now(), settings.get().timezone).day, limit: q.limit, of: q.of }));
   })
-  .get("/records", (c) => c.json(records(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
+  .get("/records", (c) => c.json(records(c.var.deps.db, rangedOf(c.req.query()))))
   .get("/obsessions", (c) => {
     const { db, settings, now } = c.var.deps;
     const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
     return c.json(obsessions(db, { range: range(q), today: localTime(now(), settings.get().timezone).day, limit: q.limit }));
   })
   .get("/milestones", (c) => {
-    const q = parse(ranged({ limit: int(1, 200, 20) }), c.req.query());
-    return c.json(milestones(c.var.deps.db, { range: range(q), limit: q.limit }));
+    const q = parse(ranged({ limit: int(1, 200, 20), of }), c.req.query());
+    return c.json(milestones(c.var.deps.db, { range: range(q), limit: q.limit, of: q.of }));
   })
   .get("/decades", (c) => c.json(decades(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
   .get("/years", (c) => {
@@ -162,21 +170,25 @@ export const statsRoutes = new Hono<Env>()
     const q = parse(top, c.req.query());
     return c.json({ items: topAlbums(c.var.deps.db, { ...q, range: range(q) }) });
   })
-  .get("/eras", (c) => {
-    const q = parse(ranged({ limit: int(1, 30, 10) }), c.req.query());
-    return c.json(eras(c.var.deps.db, { range: range(q), limit: q.limit }));
+  .get("/top/names", (c) => {
+    const q = parse(ranged({ of, limit: int(1, 200, 50), weekday: topAt.shape.weekday, hour: topAt.shape.hour }), c.req.query());
+    return c.json({ items: topNames(c.var.deps.db, { ...q, range: range(q) }) });
   })
-  .get("/calendar", (c) => c.json(calendar(c.var.deps.db, parse(z.object({ year: year.optional() }), c.req.query()))))
-  .get("/sessions", (c) => c.json(listeningSessions(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
+  .get("/eras", (c) => {
+    const q = parse(ranged({ limit: int(1, 30, 10), of }), c.req.query());
+    return c.json(eras(c.var.deps.db, { range: range(q), limit: q.limit, of: q.of }));
+  })
+  .get("/calendar", (c) => c.json(calendar(c.var.deps.db, parse(z.object({ year: year.optional(), of }), c.req.query()))))
+  .get("/sessions", (c) => c.json(listeningSessions(c.var.deps.db, rangedOf(c.req.query()))))
   .get("/variety", (c) => c.json(variety(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
   .get("/seasonal", (c) => {
     const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
     return c.json(seasonal(c.var.deps.db, { range: range(q), limit: q.limit }));
   })
-  .get("/clock", (c) => c.json(clock(c.var.deps.db, { range: range(parse(ranged({}), c.req.query())) })))
+  .get("/clock", (c) => c.json(clock(c.var.deps.db, rangedOf(c.req.query()))))
   .get("/devices", (c) => {
-    const q = parse(ranged({ period }), c.req.query());
-    return c.json(devices(c.var.deps.db, { range: range(q), period: q.period }));
+    const q = parse(ranged({ period, of }), c.req.query());
+    return c.json(devices(c.var.deps.db, { range: range(q), period: q.period, of: q.of }));
   })
   .get("/skips", (c) => {
     const q = parse(ranged({ minPlays: int(1, 1000, 10), limit: int(1, 200, 50) }), c.req.query());
@@ -206,8 +218,8 @@ export const statsRoutes = new Hono<Env>()
     return c.json(onThisDay(db, { date: q.date ?? localTime(now(), settings.get().timezone).day, limit: q.limit }));
   })
   .get("/trips", (c) => {
-    const q = parse(ranged({ minPlays: int(1, 10_000, 5), topTracks: int(0, 50, 5) }), c.req.query());
-    return c.json(trips(c.var.deps.db, { range: range(q), homeCountry: c.var.deps.settings.get().homeCountry, minPlays: q.minPlays, topTracks: q.topTracks }));
+    const q = parse(ranged({ minPlays: int(1, 10_000, 5), topTracks: int(0, 50, 5), of }), c.req.query());
+    return c.json(trips(c.var.deps.db, { range: range(q), homeCountry: c.var.deps.settings.get().homeCountry, minPlays: q.minPlays, topTracks: q.topTracks, of: q.of }));
   })
   .get("/tags/genres", (c) => {
     const q = parse(ranged({ period }), c.req.query());

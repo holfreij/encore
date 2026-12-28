@@ -207,7 +207,7 @@ function SkipsView({ range }: { range: Range }) {
 export function Skips(): ReactNode {
   const { range } = useRange();
   return (
-    <PatternsFrame icon={SkipForwardIcon} firstUse="Once plays come in, this shows where in a song you skip and in what context.">
+    <PatternsFrame icon={SkipForwardIcon} firstUse="Once plays come in, this shows where in a song you skip and in what context." musicOnly="Skips counts music only.">
       <SkipsView range={range} />
     </PatternsFrame>
   );

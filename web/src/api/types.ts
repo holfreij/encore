@@ -299,7 +299,7 @@ export type RecapRecord =
   | { record: "month"; month: string; hours: number };
 export type RecapMilestone =
   | { kind: "song"; threshold: number; day: string; song: RecapMilestoneSong }
-  | { kind: "artist"; threshold: number; day: string; artist: string; imageUrl: string | null }
+  | { kind: "artist"; threshold: number; day: string; artist: string; medium?: Medium; imageUrl: string | null }
   | { kind: "total"; threshold: number; day: string };
 /** One period on the Recaps timeline: its hours so far against the same stretch before, and its recap when one is stored. */
 export type TimelineRow = {
@@ -483,9 +483,14 @@ export type WeekSoFar = {
 
 export type Eras = {
   months: string[];
-  series: { artist: string; hours: number[] }[];
-  artists: { artist: string; imageUrl: string | null; hours: number; firstPlayed: string; lastPlayed: string; peakMonth: string; peakMonthHours: number }[];
+  series: { artist: string; medium?: Medium; hours: number[] }[];
+  artists: { artist: string; medium?: Medium; imageUrl: string | null; hours: number; firstPlayed: string; lastPlayed: string; peakMonth: string; peakMonthHours: number }[];
 };
+
+/** What a name in `artist` is, where a figure counts more than music. Absent for music alone. */
+export type Medium = "music" | "podcast" | "audiobook";
+
+export type NameStats = { artist: string; medium?: Medium; imageUrl: string | null; hours: number; plays: number; listens: number; items: number };
 
 export type Clock = { cells: { weekday: number; hour: number; hours: number; plays: number }[] };
 
@@ -527,6 +532,8 @@ export type Trip = {
   plays: number;
   hours: number;
   topTracks: { songKey: string; uri: string; name: string; artist: string; albumArtUrl: string | null; plays: number; listens: number; hours: number }[];
+  /** In place of `topTracks` when a trip counts more than music. */
+  topNames?: { artist: string; medium?: Medium; imageUrl: string | null; plays: number; hours: number }[];
 };
 
 export type Trips = { homeCountry: string | null; trips: Trip[] };
@@ -921,11 +928,11 @@ export type Discovery = {
 
 export type MonthDiscoveries = {
   month: string;
-  artists: { artist: string; imageUrl: string | null; firstDay: string; hours: number; listens: number; songs: number; hoursSince: number }[];
+  artists: { artist: string; medium?: Medium; imageUrl: string | null; firstDay: string; hours: number; listens: number; songs: number; hoursSince: number }[];
   songs: (Song & { firstDay: string; hoursSince: number; listensSince: number })[];
 };
 
-export type Comeback = { artist: string; imageUrl: string | null; lastBefore: string; returned: string; gapMonths: number; gapDays: number; hoursBefore: number; hoursSince: number };
+export type Comeback = { artist: string; medium?: Medium; imageUrl: string | null; lastBefore: string; returned: string; gapMonths: number; gapDays: number; hoursBefore: number; hoursSince: number };
 
 export type Comebacks = {
   rules: { gapMonths: number; floorHours: number; beforeHours: number; sinceHours: number; activeMonthHours: number };
@@ -935,7 +942,7 @@ export type Comebacks = {
 export type Loyalty = {
   rules: { floorHours: number; minYears: number };
   years: number[];
-  items: { artist: string; imageUrl: string | null; years: number[]; hours: number; run: { from: number; to: number; years: number } }[];
+  items: { artist: string; medium?: Medium; imageUrl: string | null; years: number[]; hours: number; run: { from: number; to: number; years: number } }[];
 };
 
 export type DayRun = { days: number; from: string; to: string };
@@ -944,7 +951,7 @@ export type Streaks = {
   today: string;
   current: DayRun | null;
   longest: DayRun | null;
-  artists: ({ artist: string; imageUrl: string | null } & DayRun)[];
+  artists: ({ artist: string; medium?: Medium; imageUrl: string | null } & DayRun)[];
 };
 
 export type MilestoneSong = { songKey: string; uri: string; name: string; artist: string; albumArtUrl: string | null };
@@ -960,7 +967,7 @@ export type Records = {
 
 export type Milestone =
   | { kind: "song"; threshold: number; day: string; song: MilestoneSong }
-  | { kind: "artist"; threshold: number; day: string; artist: string; imageUrl: string | null }
+  | { kind: "artist"; threshold: number; day: string; artist: string; medium?: Medium; imageUrl: string | null }
   | { kind: "total"; threshold: number; day: string };
 
 export type Milestones = {

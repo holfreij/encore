@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SpokenPart } from "../web/src/api/types";
 import { showPath } from "../web/src/app/paths";
 import { trailFor } from "../web/src/app/nav";
+import { nameKey, namePath } from "../web/src/lib/listening";
 import { pickParts, pickShows, type SpokenRow } from "../web/src/lib/spoken";
 
 const show = (name: string | null, extra: Partial<SpokenRow> = {}): SpokenRow => ({ show: name, hours: 1, plays: 1, episodes: 1, finished: 0, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", state: "active", firstEver: "2026-01-01T00:00:00Z", lastEver: "2026-01-01T00:00:00Z", ...extra });
@@ -46,4 +47,12 @@ describe("the list of episodes or chapters", () => {
 test("a show's page sits under its section in the trail", () => {
   expect(trailFor(showPath("podcasts", "A/B show"))).toEqual([{ label: "Podcasts", path: "/podcasts" }]);
   expect(showPath("audiobooks", "What? 50%")).toBe("/audiobooks/What%3F%2050%25");
+});
+
+test("a name leads to the page of its own kind", () => {
+  expect(namePath({ artist: "A" })).toBe("/music/artist/A");
+  expect(namePath({ artist: "A", medium: "podcast" })).toBe("/podcasts/A");
+  expect(namePath({ artist: "A", medium: "audiobook" })).toBe("/audiobooks/A");
+  expect(namePath({ artist: "Unnamed show", medium: "podcast" })).toBeUndefined();
+  expect(nameKey({ artist: "A", medium: "music" })).not.toBe(nameKey({ artist: "A", medium: "podcast" }));
 });

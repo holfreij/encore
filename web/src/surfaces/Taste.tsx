@@ -247,7 +247,7 @@ function TasteView({ range }: { range: Range }) {
 export function Taste(): ReactNode {
   const { range } = useRange();
   return (
-    <PatternsFrame icon={WaveformIcon} firstUse="Once plays come in and songs are tagged, this shows your genres, moods and energy over time.">
+    <PatternsFrame icon={WaveformIcon} firstUse="Once plays come in and songs are tagged, this shows your genres, moods and energy over time." musicOnly="Taste counts music only: podcasts and audiobooks have no genres or moods here.">
       <div className={SECTIONS}>
         <TasteView range={range} />
         <Decades range={range} />

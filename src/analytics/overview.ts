@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { DEVICES } from "../db/schema";
 import { hours, iso, LISTEN, MS, MUSIC, musicWhere, periodExpr, rate, SKIP_KNOWN, SKIPPED, type Period, type Range } from "./common";
+import { type Listening, source } from "./listening";
 import { spokenHours } from "./podcasts";
 import { topArtists, topTracks } from "./top";
 
@@ -52,10 +53,11 @@ export function timeSeries(db: Db, { range, period }: { range: Range; period: Pe
   return { period, points: rows.map((r) => ({ period: r.period, hours: hours(r.ms), plays: r.plays, listens: r.listens })) };
 }
 
-export function clock(db: Db, { range }: { range: Range }) {
+export function clock(db: Db, { range, of = "music" }: { range: Range; of?: Listening }) {
+  const s = source(of);
   const rows = db.all<{ weekday: number; hour: number; ms: number; plays: number }>(sql`
     select p.weekday, p.hour, sum(${MS}) as ms, count(*) as plays
-    from ${MUSIC} where ${musicWhere(range)} group by p.weekday, p.hour`);
+    from ${s.from} where ${s.where(range)} group by p.weekday, p.hour`);
   const cells = [];
   for (let weekday = 1; weekday <= 7; weekday++) {
     for (let hour = 0; hour < 24; hour++) {
@@ -66,10 +68,11 @@ export function clock(db: Db, { range }: { range: Range }) {
   return { cells };
 }
 
-export function devices(db: Db, { range, period }: { range: Range; period: Period }) {
+export function devices(db: Db, { range, period, of = "music" }: { range: Range; period: Period; of?: Listening }) {
+  const s = source(of);
   const rows = db.all<{ period: string; device: (typeof DEVICES)[number]; ms: number; plays: number }>(sql`
     select ${periodExpr(period)} as period, p.device, sum(${MS}) as ms, count(*) as plays
-    from ${MUSIC} where ${musicWhere(range)} group by period, p.device order by period, p.device`);
+    from ${s.from} where ${s.where(range)} group by period, p.device order by period, p.device`);
   const totalMs = rows.reduce((sum, r) => sum + r.ms, 0);
   const byDevice = new Map<string, { ms: number; plays: number }>();
   for (const r of rows) {

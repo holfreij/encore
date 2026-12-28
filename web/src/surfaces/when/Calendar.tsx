@@ -8,6 +8,7 @@ import { InlineFact } from "../../charts/Inline";
 import { addDays, weekStart } from "../../lib/dates";
 import { fmtDay, fmtHours, fmtHoursValue, fmtInt, fmtMonthShort, WEEKDAYS, WEEKDAYS_SHORT } from "../../lib/format";
 import { plural } from "../../lib/insights";
+import { WORDS, type Listening } from "../../lib/listening";
 import { buttonClass } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { Section, dimWhile } from "../../ui/Page";
@@ -15,6 +16,7 @@ import { RowList, RowSkeleton, TrackRow } from "../../ui/Rows";
 import { Select } from "../../ui/Select";
 import { ChartSkeleton } from "../../ui/Skeleton";
 import { EmptyState, ErrorState } from "../../ui/States";
+import { NameList } from "../NameList";
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -37,16 +39,15 @@ function grid(year: number, days: Day[]) {
   return { values, colLabels, dayAt, inYear, byDay, cellOf: (day: string) => ({ row: (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7, col: weekOf(day) }) };
 }
 
-function DayDetail({ day, info }: { day: string; info: Day | undefined }) {
-  const songs = useTopTracks({ from: day, to: day }, 5, {}, Boolean(info));
-  const max = songs.data?.items[0]?.hours || 1;
+function DayDetail({ day, info, of }: { day: string; info: Day | undefined; of: Listening }) {
   return (
     <Section
       title={dayTitle(day)}
       description={info ? `${fmtHours(info.hours)} over ${plural(info.plays, "play", "plays")}` : undefined}
       labelledBy="when-day"
       actions={
-        info && (
+        info &&
+        of === "music" && (
           <Link href={`/plays?from=${day}&to=${day}`} className={buttonClass({ variant: "ghost", size: "sm", className: "-mr-2.5" })}>
             Open in Plays
           </Link>
@@ -54,23 +55,31 @@ function DayDetail({ day, info }: { day: string; info: Day | undefined }) {
       }
     >
       {!info ? (
-        <EmptyState size="inline" title="No music this day" />
-      ) : songs.isError ? (
-        <ErrorState size="inline" error={songs.error} onRetry={() => songs.refetch()} />
-      ) : !songs.data ? (
-        <RowSkeleton rows={5} rank />
+        <EmptyState size="inline" title={`No ${WORDS[of].what} this day`} />
+      ) : of === "music" ? (
+        <DaySongs day={day} />
       ) : (
-        <RowList label={`Top songs, ${dayTitle(day)}`} className={dimWhile(songs.isPlaceholderData)}>
-          {songs.data.items.map((s, i) => (
-            <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtHours(s.hours)} share={s.hours / max} />
-          ))}
-        </RowList>
+        <NameList of={of} range={{ from: day, to: day }} limit={10} where={dayTitle(day)} />
       )}
     </Section>
   );
 }
 
-function CalendarGrid({ data, year }: { data: ListeningCalendar; year: number }) {
+function DaySongs({ day }: { day: string }) {
+  const songs = useTopTracks({ from: day, to: day }, 5);
+  if (songs.isError) return <ErrorState size="inline" error={songs.error} onRetry={() => songs.refetch()} />;
+  if (!songs.data) return <RowSkeleton rows={5} rank />;
+  const max = songs.data.items[0]?.hours || 1;
+  return (
+    <RowList label={`Top songs, ${dayTitle(day)}`} className={dimWhile(songs.isPlaceholderData)}>
+      {songs.data.items.map((s, i) => (
+        <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtHours(s.hours)} share={s.hours / max} />
+      ))}
+    </RowList>
+  );
+}
+
+function CalendarGrid({ data, year, of }: { data: ListeningCalendar; year: number; of: Listening }) {
   const g = useMemo(() => grid(year, data.days), [year, data.days]);
   const busiest = data.days.reduce<Day | undefined>((best, d) => (!best || d.hours > best.hours ? d : best), undefined);
   const [picked, setPicked] = useState<string | null>(null);
@@ -101,7 +110,7 @@ function CalendarGrid({ data, year }: { data: ListeningCalendar; year: number })
             cellLabel={({ row, col }) => {
               const d = g.dayAt(row, col);
               const info = g.byDay.get(d);
-              return `${dayTitle(d)}: ${info ? `${fmtHours(info.hours)}, ${plural(info.plays, "play", "plays")}` : "no music"}`;
+              return `${dayTitle(d)}: ${info ? `${fmtHours(info.hours)}, ${plural(info.plays, "play", "plays")}` : `no ${WORDS[of].what}`}`;
             }}
             selected={g.cellOf(day)}
             onSelect={({ row, col }) => setPicked(g.dayAt(row, col))}
@@ -113,15 +122,15 @@ function CalendarGrid({ data, year }: { data: ListeningCalendar; year: number })
         <HeatLegend />
         <DataTable label={`Listening each day of ${year}`} head={["Day", "Hours", "Plays"]} rows={data.days.map((d) => ({ key: d.day, cells: [d.day, fmtHoursValue(d.hours), fmtInt(d.plays)] }))} />
       </div>
-      <DayDetail day={day} info={g.byDay.get(day)} />
+      <DayDetail day={day} info={g.byDay.get(day)} of={of} />
     </div>
   );
 }
 
 /** One cell per day of a year, shaded by hours; a day opens what was played. The year is its own control: the page's range does not apply. */
-export function CalendarSection() {
+export function CalendarSection({ of }: { of: Listening }) {
   const [year, setYear] = useState<number | null>(null);
-  const q = useCalendar(year);
+  const q = useCalendar(year, of);
   const shown = q.data?.year ?? null;
   if (q.data && q.data.years.length === 0) return null;
   return (
@@ -146,7 +155,7 @@ export function CalendarSection() {
         <ChartSkeleton shape="grid" className="h-[146px]" />
       ) : (
         <div className={cx(dimWhile(q.isPlaceholderData))}>
-          {q.data.days.length === 0 ? <EmptyState size="inline" title={`No music in ${shown}`} /> : <CalendarGrid key={shown} data={q.data} year={shown} />}
+          {q.data.days.length === 0 ? <EmptyState size="inline" title={`No ${WORDS[of].what} in ${shown}`} /> : <CalendarGrid key={shown} data={q.data} year={shown} of={of} />}
         </div>
       )}
     </Section>
