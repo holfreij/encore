@@ -138,6 +138,19 @@ export const trackTags = sqliteTable("track_tags", {
   taggedAt: integer("tagged_at").notNull(),
 });
 
+/** The genre of a podcast (`episode`) or audiobook. Spotify gives none: the owner sets it, or it came from Apple's catalogue. */
+export const showGenres = sqliteTable(
+  "show_genres",
+  {
+    kind: text("kind", { enum: ["episode", "audiobook"] }).notNull(),
+    show: text("show").notNull(),
+    genre: text("genre").notNull(),
+    source: text("source", { enum: ["owner", "apple"] }).notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.show] })],
+);
+
 export const spotifyAuth = sqliteTable("spotify_auth", {
   id: integer("id").primaryKey(),
   accessToken: text("access_token").notNull(),

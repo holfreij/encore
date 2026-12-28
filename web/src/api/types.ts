@@ -1023,6 +1023,7 @@ export type SpokenPart = { uri: string | null; episode: string | null; minutes: 
 
 export type ShowPage = {
   show: string;
+  genre: string | null;
   state: SpokenState;
   totals: { hours: number; plays: number; listens: number };
   allTime: { hours: number; rank: number | null; share: number | null; days: number; episodes: number; finished: number; firstPlayed: string; lastPlayed: string };
@@ -1034,7 +1035,7 @@ export type ShowPage = {
 export type Podcasts = {
   hours: number;
   plays: number;
-  shows: { show: string | null; hours: number; plays: number; episodes: number; finished: number; firstPlayed: string | null; lastPlayed: string | null; state: SpokenState; firstEver: string; lastEver: string }[];
+  shows: { show: string | null; genre: string | null; hours: number; plays: number; episodes: number; finished: number; firstPlayed: string | null; lastPlayed: string | null; state: SpokenState; firstEver: string; lastEver: string }[];
   recent: { ts: string; day: string; show: string | null; episode: string | null; uri: string | null; minutes: number }[];
 };
 

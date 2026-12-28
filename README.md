@@ -15,7 +15,7 @@ One instance serves one person. Your data stays in a single SQLite file on your 
 - **Home**: this week against your usual, then time listened, plays and listens for any range, with top artists, songs and albums; below them, what encore made for you and your latest recap.
 - **Plays**: the full log, searchable and filterable by device and source.
 - **Music**: every artist, album and song you have played, each with its own page, plus favourites you stopped playing.
-- **Podcasts** and **Audiobooks**: the shows and books you listen to by hours, with the latest episodes and chapters.
+- **Podcasts** and **Audiobooks**: the shows and books you listen to by hours, with the latest episodes and chapters, and a genre you can set or look up.
 - **Patterns**: when in the week you listen, which artists defined which months, genres, moods and release decades over time, the music you find each month and the artists you come back to, your records and milestones, how plays end and when you skip, and trips and devices.
 
 **Play** (needs an AI provider)
@@ -123,6 +123,7 @@ The full list, with defaults: [docs/configuration.md](docs/configuration.md). Th
 
 - The `ip_addr` field in the Spotify export is never stored.
 - Secrets saved from the dashboard are encrypted at rest and never returned by the API.
+- Spotify gives podcasts and audiobooks no genre. "Look up" on a show's page sends its title, and nothing else, to Apple's public catalogue; encore never does this by itself.
 - encore never starts playback, removes saved songs or edits your playlists without an action from you. It refills only the playlists it made and you switched on, and never deletes one.
 - A skip is pressing next before a song's outro; leaving in the outro counts as played through, and going back or choosing another song is no skip. A skip is treated as context (time, device), never as a dislike on its own.
 
