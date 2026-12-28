@@ -6,7 +6,7 @@ import { DitherHeatmap, HeatLegend, type HeatCell } from "../charts/DitherHeatma
 import { DitherMeter } from "../charts/DitherMeter";
 import { InlineColumns, InlineFact } from "../charts/Inline";
 import { fmtHour, fmtHours, fmtHoursValue, fmtCompact, fmtInt, WEEKDAYS, WEEKDAYS_SHORT } from "../lib/format";
-import { useListening, type Listening } from "../lib/listening";
+import { nothingIn, useListening, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { useDesktop } from "../lib/useMedia";
 import { cx } from "../ui/cx";
@@ -180,7 +180,7 @@ function ClockView({ range, of }: { range: Range; of: Listening }) {
 
   const hours = cells.reduce((s, c) => s + c.hours, 0);
   const plays = cells.reduce((s, c) => s + c.plays, 0);
-  if (plays === 0) return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see when you listen." action={<RangePicker />} />;
+  if (plays === 0) return <EmptyState size="section" title={nothingIn(of)} description="Pick a wider range to see when you listen." action={<RangePicker />} />;
 
   const top = peak(cells, metric)!;
   const slot = picked ?? { weekday: top.weekday, hour: top.hour };
@@ -236,8 +236,8 @@ export function When() {
   return (
     <PatternsFrame icon={ClockIcon} firstUse="Once plays come in, this shows the hours and weekdays you listen most.">
       <div className={SECTIONS}>
-        <ClockView range={range} of={of} />
-        <CalendarSection of={of} />
+        <ClockView key={`clock-${of}`} range={range} of={of} />
+        <CalendarSection key={`calendar-${of}`} of={of} />
       </div>
     </PatternsFrame>
   );

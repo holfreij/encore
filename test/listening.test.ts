@@ -93,6 +93,13 @@ describe("what Patterns counts", () => {
     expect(milestones(d, { range: { from: "2025-03-02" }, limit: 5, of: "audiobooks" }).items).toEqual([]);
   });
 
+  test("the 5 minutes count over all time, and plays without a show name stand together", () => {
+    const d = db();
+    seed(d, [], [spoken("episode", "2025-03-09T10:00:00Z", "Accident", "x2", 5 * 60_000), spoken("episode", "2025-03-10T10:00:00Z", null as unknown as string, "z", HOUR)]);
+    expect(names(topNames(d, { of: "podcasts", range: { from: "2025-02-09", to: "2025-02-09" }, limit: 5 }))).toEqual(["podcast Accident"]);
+    expect(names(topNames(d, { of: "podcasts", range: { from: "2025-03-10" }, limit: 5 }))).toEqual(["podcast Unnamed show"]);
+  });
+
   test("a trip counts the chosen listening, and is left out without any", () => {
     const d = testDb();
     const abroad = { connCountry: "NL" };
@@ -113,18 +120,24 @@ describe("what Patterns counts", () => {
 
   test("every route takes the choice, and rejects one it does not know", async () => {
     const { app, db: d } = testApp();
-    seed(d, [], [spoken("episode", "2025-01-06T10:00:00Z", "Show", "e1", 2 * HOUR), spoken("episode", "2025-02-06T10:00:00Z", "Show", "e2", 2 * HOUR)]);
+    const twoYears = (make: (at: string) => ReturnType<typeof play>) => ["2024-01", "2024-02", "2024-03", "2024-04", "2024-05", "2024-06", "2024-07", "2024-08", "2025-01"].map((m) => make(`${m}-10T10:00:00Z`));
+    seed(d, [track("a", "Song", "Artist", null)], [
+      ...twoYears((at) => music(at, 2 * HOUR)),
+      ...twoYears((at) => spoken("episode", at, "Show", `e${at}`, 2.5 * HOUR)),
+      spoken("episode", "2024-01-11T10:00:00Z", "Back", "b1", 4 * HOUR, { connCountry: "NL" }),
+      spoken("episode", "2025-01-11T10:00:00Z", "Back", "b2", 2 * HOUR, { connCountry: "NL" }),
+    ]);
     const get = async (path: string) => app.request(`/api/stats/${path}`, { headers: { cookie: `encore_session=${createSession(d)}` } });
-    const paths = ["clock", "devices", "eras", "sessions", "calendar", "discovery", "discovery/month?month=2025-01", "comebacks", "loyalty", "streaks", "records", "milestones", "trips", "top/names"];
+    const paths = ["clock", "devices", "eras", "sessions", "calendar", "discovery", "discovery/month?month=2024-01", "comebacks", "loyalty", "streaks", "records", "milestones", "trips?minPlays=1", "top/names"];
     for (const path of paths) {
       const at = (of: string) => `${path}${path.includes("?") ? "&" : "?"}of=${of}`;
-      expect((await get(at("podcasts"))).status).toBe(200);
+      const answer = async (p: string) => ({ path, body: await (await get(p)).text() });
+      expect(await answer(at("music"))).toEqual(await answer(path));
+      expect(await answer(at("podcasts"))).not.toEqual(await answer(path));
       expect((await get(at("video"))).status).toBe(400);
     }
     const plays = async (path: string) => ((await (await get(path)).json()) as { cells: { plays: number }[] }).cells.reduce((sum, c) => sum + c.plays, 0);
-    expect([await plays("clock"), await plays("clock?of=podcasts"), await plays("clock?of=audiobooks"), await plays("clock?of=all")]).toEqual([0, 2, 0, 2]);
-    expect(await (await get("streaks?of=podcasts")).json()).toMatchObject({ longest: { days: 1 } });
-    expect(await (await get("records?of=podcasts")).json()).toMatchObject({ day: { hours: 2 } });
-    expect(await (await get("top/names?of=all&limit=1")).json()).toMatchObject({ items: [{ artist: "Show", medium: "podcast", hours: 4, items: 2 }] });
+    expect([await plays("clock"), await plays("clock?of=podcasts"), await plays("clock?of=audiobooks"), await plays("clock?of=all")]).toEqual([9, 11, 0, 20]);
+    expect(await (await get("top/names?of=all&limit=1")).json()).toMatchObject({ items: [{ artist: "Show", medium: "podcast", hours: 22.5, items: 9 }] });
   });
 });

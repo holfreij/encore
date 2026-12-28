@@ -524,10 +524,10 @@ All under `/api/stats`. All accept `from`/`to` unless noted.
 
 **What is counted.** `clock`, `devices`, `eras`, `discovery`, `discovery/month`, `comebacks`, `loyalty`, `streaks`, `records`, `milestones`, `trips`, `calendar`, `sessions` and `top/names` take `of`: `music` (default), `podcasts`, `audiobooks` or `all`. With `music` they answer as described below. Otherwise:
 
-- `artist` holds an artist, a show or a book, and `medium` (`music`, `podcast`, `audiobook`) says which. Shows and books have no image. `newArtists` counts names, `newSongs` and `songs` count songs, episodes and chapters.
+- `artist` holds an artist, a show or a book, and `medium` (`music`, `podcast`, `audiobook`) says which. Shows and books have no image; one without a name is "Unnamed show" or "Unnamed book" and has no page. `newArtists` counts names, `newSongs` and `songs` count songs, episodes and chapters.
 - `discovery`: `newHours` and `newShare` are of names first heard that month, because nearly every episode is new. `discovery/month` gives `songs: []`.
 - `records.songDay` and song milestones exist for `music` and `all` only.
-- `trips` are found in all plays whatever `of` is. A trip then counts only the chosen plays, lists `topNames` (`artist`, `medium`, `imageUrl`, `plays`, `hours`) instead of `topTracks`, and is left out when it has none.
+- `trips` are found in all plays whatever `of` is. A trip then counts only the chosen plays, lists `topNames` (`artist`, `medium`, `imageUrl`, `plays`, `hours`) instead of `topTracks`, and is left out when it has none. With `music`, `plays` and `countries` still count every play on the trip, podcasts too; `hours` and `topTracks` are music.
 - Shows and books with under 5 minutes in all never count.
 
 ### `GET /api/stats/top/names`

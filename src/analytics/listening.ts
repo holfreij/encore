@@ -31,7 +31,7 @@ export function source(of: Listening): Source {
     from: sql.raw("plays p left join tracks t on t.uri = p.track_uri"),
     where: (range, ...extra) =>
       sql.join([counted, range.from ? sql`p.day >= ${range.from}` : undefined, range.to ? sql`p.day <= ${range.to}` : undefined, ...extra].filter((x) => x !== undefined), sql` and `),
-    name: sql.raw("(p.kind || ':' || case when p.kind = 'track' then t.artist else coalesce(p.show_name, 'Unnamed') end)"),
+    name: sql.raw("(p.kind || ':' || case when p.kind = 'track' then t.artist else coalesce(p.show_name, case p.kind when 'episode' then 'Unnamed show' else 'Unnamed book' end) end)"),
     item: sql.raw("case when p.kind = 'track' then t.song_key else coalesce(p.episode_uri, p.episode_name) end"),
   };
 }

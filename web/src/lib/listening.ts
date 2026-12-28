@@ -31,8 +31,17 @@ export const WORDS = {
 
 type Name = { artist: string; medium?: Medium };
 
-/** Where a name leads: an artist, a show or a book. */
-export const namePath = ({ artist, medium = "music" }: Name): string => (medium === "music" ? artistPath(artist) : showPath(medium === "podcast" ? "podcasts" : "audiobooks", artist));
+/** What the server calls the plays of a show or book that came without a name. They have no page. */
+const UNNAMED = { podcast: "Unnamed show", audiobook: "Unnamed book" } as const;
+
+/** Where a name leads: an artist, a show or a book. Nowhere when it has no name. */
+export function namePath({ artist, medium = "music" }: Name): string | undefined {
+  if (medium === "music") return artistPath(artist);
+  return artist === UNNAMED[medium] ? undefined : showPath(medium === "podcast" ? "podcasts" : "audiobooks", artist);
+}
+
+/** The title of an empty page. */
+export const nothingIn = (of: Listening): string => (of === "music" || of === "all" ? "No plays in this range" : `No ${WORDS[of].what} in this range`);
 export const nameArt = ({ medium = "music" }: Name): "artist" | "podcast" | "audiobook" => (medium === "music" ? "artist" : medium);
 /** Tells an artist from a show of the same name. */
 export const nameKey = ({ artist, medium = "music" }: Name): string => `${medium}|${artist}`;

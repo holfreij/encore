@@ -6,7 +6,7 @@ import { DitherHeatmap, HeatLegend, type HeatCell } from "../charts/DitherHeatma
 import { monthBounds } from "../lib/dates";
 import { leadInEnd } from "../lib/leadIn";
 import { fmtHours, fmtHoursValue, fmtInt, fmtMonth, fmtMonthLong, fmtMonthShort } from "../lib/format";
-import { nameArt, nameKey, namePath, useListening, WORDS, type Listening } from "../lib/listening";
+import { nameArt, nameKey, namePath, nothingIn, useListening, WORDS, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { useDesktop } from "../lib/useMedia";
 import { Artwork } from "../ui/Artwork";
@@ -118,7 +118,7 @@ function PickDetail({ era, month, hours, led, of }: Picked & { led: boolean; of:
     >
       <div className="grid gap-8 @min-[960px]/page:grid-cols-2">
         <Column title={music ? "Songs" : era.medium === "podcast" ? "Episodes" : "Chapters"}>
-          {hours === 0 ? <EmptyState size="inline" title={`No ${era.artist} this month`} /> : music ? <EraSongs era={era} month={month} /> : <EraParts era={era} month={month} />}
+          {hours === 0 ? <EmptyState size="inline" title={`No ${era.artist} this month`} /> : music ? <EraSongs era={era} month={month} /> : !namePath(era) ? <EmptyState size="inline" title="Spotify gave no name to list these under" /> : <EraParts era={era} month={month} />}
         </Column>
         <Column title={of === "music" ? "Everyone that month" : `${WORDS[of].Many} that month`}>
           <NameList of={of} range={monthBounds(month)} where={fmtMonthLong(month)} />
@@ -185,7 +185,7 @@ function ErasView({ range, of }: { range: Range; of: Listening }) {
         <ChartSkeleton shape="grid" phoneRows={24} className="h-[960px] md:h-[268px]" />
       </div>
     );
-  if (!shape) return <EmptyState size="section" title="No plays in this range" description={`Pick a wider range to see which ${WORDS[of].many} defined each month.`} action={<RangePicker />} />;
+  if (!shape) return <EmptyState size="section" title={nothingIn(of)} description={`Pick a wider range to see which ${WORDS[of].many} defined each month.`} action={<RangePicker />} />;
 
   const { months, hours, leftOut, run } = shape;
   const eras = data.artists;
@@ -221,7 +221,7 @@ function ErasView({ range, of }: { range: Range; of: Listening }) {
         )}
       </div>
       <div className={SIDE_COLUMNS}>
-        <PickDetail of={of} key={`${pick.artist}-${months[pick.month]}`} era={eras[pick.artist]!} month={months[pick.month]!} hours={pickedHours} led={led} />
+        <PickDetail of={of} key={`${nameKey(eras[pick.artist]!)}|${months[pick.month]}`} era={eras[pick.artist]!} month={months[pick.month]!} hours={pickedHours} led={led} />
         <Section title={WORDS[of].Many}>
           <RowList label={`Top ${WORDS[of].many} in this range`}>
             {eras.map((e, i) => (

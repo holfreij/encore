@@ -53,5 +53,6 @@ test("a name leads to the page of its own kind", () => {
   expect(namePath({ artist: "A" })).toBe("/music/artist/A");
   expect(namePath({ artist: "A", medium: "podcast" })).toBe("/podcasts/A");
   expect(namePath({ artist: "A", medium: "audiobook" })).toBe("/audiobooks/A");
+  expect(namePath({ artist: "Unnamed show", medium: "podcast" })).toBeUndefined();
   expect(nameKey({ artist: "A", medium: "music" })).not.toBe(nameKey({ artist: "A", medium: "podcast" }));
 });

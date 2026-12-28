@@ -4,7 +4,7 @@ import type { Devices, Trip } from "../api/types";
 import { songPath } from "../app/paths";
 import { RateMeter } from "../charts/RateMeter";
 import { countryName, DEVICE_LABELS, fmtCompact, fmtDayRange, fmtHours, fmtInt, fmtPct } from "../lib/format";
-import { nameArt, nameKey, namePath, useListening, WORDS, type Listening } from "../lib/listening";
+import { nameArt, nameKey, namePath, nothingIn, useListening, WORDS, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { cx } from "../ui/cx";
 import { Icon } from "../ui/Icon";
@@ -187,7 +187,7 @@ function DeviceSection({ q }: { q: ReturnType<typeof useDevices> }) {
 function PlacesView({ range, of }: { range: Range; of: Listening }) {
   const devices = useDevices(range, of);
   if (devices.data?.totals.length === 0)
-    return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see your trips and devices." action={<RangePicker />} />;
+    return <EmptyState size="section" title={nothingIn(of)} description="Pick a wider range to see your trips and devices." action={<RangePicker />} />;
   return (
     <div className={SIDE_COLUMNS}>
       <Section title="Trips">
@@ -203,7 +203,7 @@ export function Places(): ReactNode {
   const [of] = useListening();
   return (
     <PatternsFrame icon={GlobeHemisphereWestIcon} firstUse="Once plays come in, this shows your trips abroad and the devices you listen on.">
-      <PlacesView range={range} of={of} />
+      <PlacesView key={of} range={range} of={of} />
     </PatternsFrame>
   );
 }

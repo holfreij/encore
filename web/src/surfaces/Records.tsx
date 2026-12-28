@@ -4,7 +4,7 @@ import type { Milestone, Records as RecordsData, Streaks } from "../api/types";
 import { songPath } from "../app/paths";
 import { fmtDay, fmtDayRange, fmtHours, fmtInt, fmtMonthLong } from "../lib/format";
 import { fmtMinutes, milestoneText, plural } from "../lib/insights";
-import { nameArt, nameKey, namePath, useListening, WORDS, type Listening } from "../lib/listening";
+import { nameArt, nameKey, namePath, nothingIn, useListening, WORDS, type Listening } from "../lib/listening";
 import { useRange, type Range } from "../lib/range";
 import { AppLink } from "../ui/AppLink";
 import { cx } from "../ui/cx";
@@ -155,7 +155,7 @@ function RecordsView({ range, of }: { range: Range; of: Listening }) {
         <RowSkeleton rows={5} />
       </div>
     );
-  if (!records.data.day) return <EmptyState size="section" title="No plays in this range" description="Pick a wider range to see your records." action={<RangePicker />} />;
+  if (!records.data.day) return <EmptyState size="section" title={nothingIn(of)} description="Pick a wider range to see your records." action={<RangePicker />} />;
   return (
     <div className={cx(SECTIONS, dimWhile(records.isPlaceholderData || streaks.isPlaceholderData))}>
       <StreakFigure streaks={streaks.data} of={of} />
@@ -178,7 +178,7 @@ export function Records(): ReactNode {
   const [of] = useListening();
   return (
     <PatternsFrame icon={TrophyIcon} firstUse="Once plays come in, this shows your biggest days, longest runs and the milestones you pass.">
-      <RecordsView range={range} of={of} />
+      <RecordsView key={of} range={range} of={of} />
     </PatternsFrame>
   );
 }
