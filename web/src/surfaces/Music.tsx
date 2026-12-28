@@ -18,10 +18,9 @@ import { Select } from "../ui/Select";
 import { EmptyState, ErrorState, FirstUseState } from "../ui/States";
 import { TabNav } from "../ui/TabNav";
 import { Forgotten } from "./Forgotten";
-import { Podcasts } from "./Podcasts";
 
-export type MusicTab = "artists" | "albums" | "songs" | "forgotten" | "podcasts" | "audiobooks";
-type RankedTab = Exclude<MusicTab, "forgotten" | "podcasts" | "audiobooks">;
+export type MusicTab = "artists" | "albums" | "songs" | "forgotten";
+type RankedTab = Exclude<MusicTab, "forgotten">;
 
 const KIND: Record<RankedTab, TopKind> = { artists: "artists", albums: "albums", songs: "tracks" };
 const NOUN: Record<RankedTab, [string, string]> = { artists: ["artist", "artists"], albums: ["album", "albums"], songs: ["song", "songs"] };
@@ -188,8 +187,6 @@ export function Music({ tab }: { tab: MusicTab }) {
         <FirstUseState icon={VinylRecordIcon} description="Import your Spotify history or connect Spotify, and the artists, albums and songs you play rank here." />
       ) : tab === "forgotten" ? (
         <Forgotten />
-      ) : tab === "podcasts" || tab === "audiobooks" ? (
-        <Podcasts key={tab} kind={tab} />
       ) : (
         <RankedList key={tab} tab={tab} />
       )}

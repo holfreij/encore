@@ -1,9 +1,11 @@
 import {
+  BookOpenIcon,
   BroomIcon,
   ChartBarIcon,
   GearSixIcon,
   HouseIcon,
   ListBulletsIcon,
+  MicrophoneIcon,
   NewspaperIcon,
   PlaylistIcon,
   RocketLaunchIcon,
@@ -33,6 +35,8 @@ export const SURFACES: Surface[] = [
   { id: "home", path: "/", label: "Home", icon: HouseIcon, place: "listening", key: "h", match: exact("/") },
   { id: "plays", path: "/plays", label: "Plays", icon: ListBulletsIcon, place: "listening", key: "p", match: under("/plays") },
   { id: "music", path: "/music", label: "Music", icon: VinylRecordIcon, place: "listening", key: "m", match: under("/music") },
+  { id: "podcasts", path: "/podcasts", label: "Podcasts", icon: MicrophoneIcon, place: "listening", key: "c", match: under("/podcasts") },
+  { id: "audiobooks", path: "/audiobooks", label: "Audiobooks", icon: BookOpenIcon, place: "listening", key: "b", match: under("/audiobooks") },
   { id: "patterns", path: "/patterns", label: "Patterns", icon: ChartBarIcon, place: "listening", key: "t", match: under("/patterns") },
   { id: "recaps", path: "/recaps", label: "Recaps", icon: NewspaperIcon, place: "listening", key: "r", match: under("/recaps") },
   { id: "playlists", path: "/playlists", label: "Playlists", icon: PlaylistIcon, place: "spotify", key: "y", match: under("/playlists") },
@@ -60,8 +64,6 @@ export const MUSIC_TABS: SurfaceTab[] = [
   { path: "/music/albums", label: "Albums", owns: ["/music/album/"] },
   { path: "/music/songs", label: "Songs", owns: ["/music/song/"] },
   { path: "/music/forgotten", label: "Forgotten" },
-  { path: "/music/podcasts", label: "Podcasts" },
-  { path: "/music/audiobooks", label: "Audiobooks" },
 ];
 
 export const PATTERN_TABS: SurfaceTab[] = [

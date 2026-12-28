@@ -327,7 +327,7 @@ function AllListening({ overview }: { overview: OverviewData }) {
       {podcastHours > 0 && (
         <>
           {", "}
-          <AppLink to="/music/podcasts" className={link}>
+          <AppLink to="/podcasts" className={link}>
             {fmtHours(podcastHours)} of podcasts
           </AppLink>
         </>
@@ -335,7 +335,7 @@ function AllListening({ overview }: { overview: OverviewData }) {
       {audiobookHours > 0 && (
         <>
           {", "}
-          <AppLink to="/music/audiobooks" className={link}>
+          <AppLink to="/audiobooks" className={link}>
             {fmtHours(audiobookHours)} of audiobooks
           </AppLink>
         </>
