@@ -100,7 +100,7 @@ type Metric = "hours" | "plays" | "listens";
 const METRIC_LABEL: Record<Metric, string> = { hours: "Hours", plays: "Plays", listens: "Listens" };
 
 /** Three figures for the range; the chosen one draws listening over time under them. */
-export function Listening({ totals, timeline }: { totals: Stats; timeline: TimePoint[] }) {
+export function Listening({ totals, timeline }: { totals: Pick<Stats, Metric>; timeline: TimePoint[] }) {
   const { range } = useRange();
   const { period, today } = usePeriod(range);
   const desktop = useDesktop();
@@ -240,7 +240,19 @@ export function EntityLoading({ round = false }: { round?: boolean }) {
  * A failed entity load. A 404 means no plays in this range: offer all time, or, if already all time,
  * say encore has none. Anything else is an error with retry.
  */
-export function EntityMissing({ error, onRetry, title, what }: { error: unknown; onRetry: () => void; title: string; what: "artist" | "album" | "song" }) {
+export function EntityMissing({
+  error,
+  onRetry,
+  title,
+  what,
+  home = { to: "/music/artists", label: "Open Music" },
+}: {
+  error: unknown;
+  onRetry: () => void;
+  title: string;
+  what: "artist" | "album" | "song" | "show" | "book";
+  home?: { to: string; label: string };
+}) {
   const { range, setRange } = useRange();
   const lifetime = useLifetime();
   if (!(error instanceof ApiError && error.status === 404)) return <ErrorState size="page" error={error} onRetry={onRetry} title={`Could not load this ${what}`} />;
@@ -260,8 +272,8 @@ export function EntityMissing({ error, onRetry, title, what }: { error: unknown;
         title={allTime ? `No plays of this ${what}` : `No plays of this ${what} in this range`}
         action={
           allTime ? (
-            <AppLink to="/music/artists" className={buttonClass()}>
-              Open Music
+            <AppLink to={home.to} className={buttonClass()}>
+              {home.label}
             </AppLink>
           ) : (
             <Button onClick={() => setRange({})}>Show all time</Button>

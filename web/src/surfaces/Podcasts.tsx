@@ -1,67 +1,100 @@
+import { useState } from "react";
 import { useSpoken, useTimezone, type SpokenKind } from "../api/queries";
-import { fmtAgo, fmtDate, fmtHours } from "../lib/format";
+import { showPath } from "../app/paths";
+import { fmtAgo, fmtDate, fmtHours, fmtInt } from "../lib/format";
 import { plural } from "../lib/insights";
 import { useRange } from "../lib/range";
+import { pickShows, type ShowFilter, type ShowSort, type SpokenRow } from "../lib/spoken";
+import { useListControls } from "../lib/useListControls";
+import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { BookOpenIcon, MicrophoneIcon } from "../ui/icons";
 import { Page, PageHeader, SECTIONS, SIDE_COLUMNS, Section, dimWhile } from "../ui/Page";
 import { RangePicker } from "../ui/RangePicker";
 import { Row, RowList, RowSkeleton } from "../ui/Rows";
+import { SearchField } from "../ui/SearchField";
+import { Select } from "../ui/Select";
 import { EmptyState, ErrorState } from "../ui/States";
 
-const COPY = {
-  podcasts: { title: "Podcasts", icon: MicrophoneIcon, art: "podcast", unnamed: "Unnamed show", groups: "Shows", part: ["episode", "episodes"], play: ["episode play", "episode plays"], latest: "Latest episodes", empty: "No podcasts in this range", hint: "Podcast episodes you play in Spotify show up here." },
-  audiobooks: { title: "Audiobooks", icon: BookOpenIcon, art: "audiobook", unnamed: "Unnamed book", groups: "Books", part: ["chapter", "chapters"], play: ["chapter play", "chapter plays"], latest: "Latest chapters", empty: "No audiobooks in this range", hint: "Audiobooks you play in Spotify show up here." },
+export const SPOKEN_COPY = {
+  podcasts: { title: "Podcasts", icon: MicrophoneIcon, art: "podcast", what: "show", unnamed: "Unnamed show", groups: "Shows", group: ["show", "shows"], part: ["episode", "episodes"], play: ["episode play", "episode plays"], latest: "Latest episodes", empty: "No podcasts in this range", hint: "Podcast episodes you play in Spotify show up here." },
+  audiobooks: { title: "Audiobooks", icon: BookOpenIcon, art: "audiobook", what: "book", unnamed: "Unnamed book", groups: "Books", group: ["book", "books"], part: ["chapter", "chapters"], play: ["chapter play", "chapter plays"], latest: "Latest chapters", empty: "No audiobooks in this range", hint: "Audiobooks you play in Spotify show up here." },
 } as const;
+
+const SORTS: Record<SpokenKind, { value: ShowSort; label: string }[]> = {
+  podcasts: sorts("Most episodes"),
+  audiobooks: sorts("Most chapters"),
+};
+
+function sorts(parts: string): { value: ShowSort; label: string }[] {
+  return [
+    { value: "hours", label: "Most hours" },
+    { value: "recent", label: "Last played" },
+    { value: "first", label: "Newest to you" },
+    { value: "parts", label: parts },
+    { value: "name", label: "Name" },
+  ];
+}
+
+const FILTERS: Record<SpokenKind, { value: ShowFilter; label: string }[]> = {
+  podcasts: [
+    { value: "all", label: "All shows" },
+    { value: "active", label: "Played this month" },
+    { value: "paused", label: "Not played lately" },
+    { value: "tried", label: "Only tried" },
+  ],
+  audiobooks: [
+    { value: "all", label: "All books" },
+    { value: "active", label: "In progress" },
+    { value: "finished", label: "Looks finished" },
+    { value: "paused", label: "Not played lately" },
+    { value: "tried", label: "Only tried" },
+  ],
+};
+
+/** What a filter means, said under the controls while it is on. */
+const FILTER_LINE: Record<Exclude<ShowFilter, "all">, string> = {
+  active: "Played in the last 30 days",
+  paused: "Not played for 30 days or more",
+  finished: "A guess: the latest chapter played to its end, and nothing followed for a week",
+  tried: "Under 5 minutes in all",
+};
+
+const FIRST_ROWS = 50;
 
 /** The Podcasts or Audiobooks page. */
 export function Spoken({ kind }: { kind: SpokenKind }) {
   return (
     <Page>
-      <PageHeader title={COPY[kind].title} actions={<RangePicker />} />
+      <PageHeader title={SPOKEN_COPY[kind].title} actions={<RangePicker />} />
       <SpokenBody kind={kind} />
     </Page>
   );
 }
 
-/** Shows or books by hours, then the latest episodes or chapters. */
+/** Shows or books with their sort and filter, then the latest episodes or chapters. */
 function SpokenBody({ kind }: { kind: SpokenKind }) {
-  const copy = COPY[kind];
+  const copy = SPOKEN_COPY[kind];
   const { range } = useRange();
   const timezone = useTimezone();
   const q = useSpoken(kind, range);
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <RowSkeleton rows={8} />;
-  const { shows, recent } = q.data;
   if (q.data.plays === 0)
     return <EmptyState size="section" icon={copy.icon} title={copy.empty} description={copy.hint} action={<RangePicker />} />;
-  const top = shows[0]?.hours || 1;
   return (
     <div className={cx(SECTIONS, dimWhile(q.isPlaceholderData))}>
       <p className="text-secondary tabular">
         {fmtHours(q.data.hours)} over {plural(q.data.plays, copy.play[0], copy.play[1])}
       </p>
       <div className={SIDE_COLUMNS}>
-        <Section title={copy.groups} description="By hours listened" labelledBy="spoken-shows">
-          <RowList label={`${copy.groups} by hours`}>
-            {shows.map((s, i) => (
-              <Row
-                key={s.show ?? copy.unnamed}
-                rank={i + 1}
-                title={s.show ?? copy.unnamed}
-                subtitle={`${plural(s.episodes, copy.part[0], copy.part[1])}${s.lastPlayed ? ` · last played ${fmtAgo(s.lastPlayed)}` : ""}`}
-                art={{ src: null, kind: copy.art }}
-                value={fmtHours(s.hours)}
-                share={s.hours / top}
-              />
-            ))}
-          </RowList>
-        </Section>
+        <Shows kind={kind} shows={q.data.shows} />
         <Section title={copy.latest} labelledBy="spoken-recent">
           <RowList label={copy.latest}>
-            {recent.map((e) => (
+            {q.data.recent.map((e) => (
               <Row
                 key={`${e.ts}|${e.uri ?? e.episode}`}
+                to={e.show === null ? undefined : showPath(kind, e.show)}
                 title={e.episode ?? copy.unnamed}
                 subtitle={`${e.show ?? copy.unnamed} · ${fmtDate(e.ts, timezone)}`}
                 art={{ src: null, kind: copy.art }}
@@ -72,5 +105,59 @@ function SpokenBody({ kind }: { kind: SpokenKind }) {
         </Section>
       </div>
     </div>
+  );
+}
+
+function Shows({ kind, shows }: { kind: SpokenKind; shows: SpokenRow[] }) {
+  const copy = SPOKEN_COPY[kind];
+  const timezone = useTimezone();
+  const { sort, filter, q: text, set } = useListControls(SORTS[kind], FILTERS[kind]);
+  const [all, setAll] = useState(false);
+  const found = pickShows(shows, { sort, filter, q: text });
+  const shown = all ? found : found.slice(0, FIRST_ROWS);
+  const measure = (s: SpokenRow) => (sort === "parts" ? s.episodes : s.hours);
+  const top = Math.max(...found.map(measure), 0) || 1;
+  /** The date leads when the list is in its order: a narrow row cuts off what comes second. */
+  const subtitle = (s: SpokenRow) => {
+    const parts = plural(s.episodes, copy.part[0], copy.part[1]);
+    if (sort === "first" && s.firstPlayed) return `First played ${fmtDate(s.firstPlayed, timezone)} · ${parts}`;
+    if (sort === "recent" && s.lastPlayed) return `Last played ${fmtAgo(s.lastPlayed)} · ${parts}`;
+    return s.lastPlayed ? `${parts} · last played ${fmtAgo(s.lastPlayed)}` : parts;
+  };
+  return (
+    <Section title={copy.groups} labelledBy="spoken-shows">
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchField label={`Search ${copy.group[1]}`} placeholder="Title…" value={text} onChange={(q) => set({ q })} className="min-w-40 flex-1 phone:basis-full" />
+        <Select label="Show" value={filter} options={FILTERS[kind]} onChange={(filter) => set({ filter })} className="shrink-0" />
+        <Select label="Sort by" value={sort} options={SORTS[kind]} onChange={(sort) => set({ sort })} className="shrink-0" />
+      </div>
+      <p className="text-secondary tabular" aria-live="polite">
+        {plural(found.length, copy.group[0], copy.group[1])}
+        {filter !== "all" && `. ${FILTER_LINE[filter]}.`}
+      </p>
+      {found.length === 0 ? (
+        <EmptyState size="inline" title={text ? `No ${copy.group[1]} match “${text}”` : `No ${copy.group[1]} like that in this range`} action={<Button size="sm" onClick={() => set({ filter: "all", q: "" })}>Show all</Button>} />
+      ) : (
+        <RowList label={copy.groups}>
+          {shown.map((s, i) => (
+            <Row
+              key={s.show ?? copy.unnamed}
+              to={s.show === null ? undefined : showPath(kind, s.show)}
+              rank={sort === "hours" || sort === "parts" ? i + 1 : undefined}
+              title={s.show ?? copy.unnamed}
+              subtitle={subtitle(s)}
+              art={{ src: null, kind: copy.art }}
+              value={sort === "parts" ? fmtInt(s.episodes) : fmtHours(s.hours)}
+              share={measure(s) / top}
+            />
+          ))}
+        </RowList>
+      )}
+      {found.length > FIRST_ROWS && (
+        <Button variant="ghost" size="sm" className="-ml-2.5 self-start" onClick={() => setAll((v) => !v)}>
+          {all ? "Show fewer" : `Show all ${fmtInt(found.length)}`}
+        </Button>
+      )}
+    </Section>
   );
 }

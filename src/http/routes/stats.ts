@@ -11,7 +11,7 @@ import { forgotten, onThisDay } from "../../analytics/recall";
 import { MOMENT_CLASSES, momentSplit, skipContext, skips } from "../../analytics/skips";
 import { resultsOf } from "../../analytics/remember";
 import { search } from "../../analytics/search";
-import { audiobooks, podcasts } from "../../analytics/podcasts";
+import { audiobooks, podcasts, spokenShow } from "../../analytics/podcasts";
 import { weekMoments } from "../../analytics/moments";
 import { milestones, records, streaks } from "../../analytics/records";
 import { onRepeat } from "../../analytics/repeat";
@@ -43,6 +43,7 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "expected YYYY-MM");
 const year = z.coerce.number().int().min(1900).max(2999);
 const period = z.enum(["day", "week", "month", "year"]).default("month");
 const top = ranged({ limit: int(1, 200, 50), offset: int(0, 1_000_000, 0), sort: z.enum(["hours", "listens", "plays"]).default("hours"), q: z.string().trim().min(1).max(200).optional() });
+const spokenQuery = ranged({ limit: int(1, 1000, 20), recent: z.coerce.number().int().min(1).max(100).optional() });
 const topAt = top.extend({ weekday: z.coerce.number().int().min(1).max(7).optional(), hour: z.coerce.number().int().min(0).max(23).optional() });
 
 function found<T>(value: T | null): T {
@@ -51,11 +52,11 @@ function found<T>(value: T | null): T {
 }
 
 /** Quick reads over recent days or few plays: always worked out anew, so they show the song that just ended. */
-const LIVE = ["/week", "/on-repeat", "/finds", "/podcasts", "/audiobooks"];
+const LIVE = ["/stats/week", "/stats/on-repeat", "/stats/finds", "/stats/podcasts", "/stats/audiobooks", "/entities/show"];
 
 /** Answers from the last result while the plays behind it are unchanged: an all-time figure reads every play, which takes seconds on a small server. */
 const remembered: MiddlewareHandler<Env> = async (c, next) => {
-  if (LIVE.some((path) => c.req.path.endsWith(`/stats${path}`))) return next();
+  if (LIVE.some((path) => c.req.path.endsWith(path))) return next();
   const { db, settings, now } = c.var.deps;
   const { timezone, weekendDays, homeCountry, historyStart, llm } = settings.get();
   const url = new URL(c.req.url);
@@ -136,12 +137,14 @@ export const statsRoutes = new Hono<Env>()
     return c.json(yearCompare(db, { a: q.a ?? b - 1, b }));
   })
   .get("/podcasts", (c) => {
-    const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
-    return c.json(podcasts(c.var.deps.db, { range: range(q), limit: q.limit }));
+    const { db, settings, now } = c.var.deps;
+    const q = parse(spokenQuery, c.req.query());
+    return c.json(podcasts(db, { range: range(q), limit: q.limit, recent: q.recent, today: localTime(now(), settings.get().timezone).day }));
   })
   .get("/audiobooks", (c) => {
-    const q = parse(ranged({ limit: int(1, 100, 20) }), c.req.query());
-    return c.json(audiobooks(c.var.deps.db, { range: range(q), limit: q.limit }));
+    const { db, settings, now } = c.var.deps;
+    const q = parse(spokenQuery, c.req.query());
+    return c.json(audiobooks(db, { range: range(q), limit: q.limit, recent: q.recent, today: localTime(now(), settings.get().timezone).day }));
   })
   .get("/timeseries", (c) => {
     const q = parse(ranged({ period }), c.req.query());
@@ -223,6 +226,11 @@ export const entityRoutes = new Hono<Env>()
     const canonical = canonicalOf(c.var.deps.db, q.name);
     if (canonical !== null) throw new ApiError(404, "artist_alias", `${q.name} counts as ${canonical}`, { canonical });
     return c.json(found(artistPage(c.var.deps.db, { artist: q.name, range: range(q), period: q.period, weekendDays: c.var.deps.settings.get().weekendDays })));
+  })
+  .get("/show", (c) => {
+    const { db, settings, now } = c.var.deps;
+    const q = parse(ranged({ kind: z.enum(["episode", "audiobook"]), name: z.string().min(1), period }), c.req.query());
+    return c.json(found(spokenShow(db, q.kind, { show: q.name, range: range(q), period: q.period, today: localTime(now(), settings.get().timezone).day })));
   })
   .get("/album", (c) => {
     const q = parse(ranged({ artist: z.string().min(1), album: z.string().min(1), period }), c.req.query());

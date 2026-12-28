@@ -1008,11 +1008,26 @@ export type YearCompare = {
   moods: { value: string; a: number; b: number }[];
 };
 
+/** Where the owner stands with a show or book, all time. `finished` is a guess, for books only. */
+export type SpokenState = "active" | "finished" | "paused" | "tried";
+
+/** An episode or chapter. `finished`: it played to its end at least once in the range. */
+export type SpokenPart = { uri: string | null; episode: string | null; minutes: number; plays: number; finished: boolean; firstPlayed: string; lastPlayed: string };
+
+export type ShowPage = {
+  show: string;
+  state: SpokenState;
+  totals: { hours: number; plays: number; listens: number };
+  allTime: { hours: number; rank: number | null; share: number | null; days: number; episodes: number; finished: number; firstPlayed: string; lastPlayed: string };
+  timeline: TimePoint[];
+  episodes: SpokenPart[];
+};
+
 /** Podcasts, and audiobooks with the book as the show and the chapter as the episode. */
 export type Podcasts = {
   hours: number;
   plays: number;
-  shows: { show: string | null; hours: number; plays: number; episodes: number; firstPlayed: string | null; lastPlayed: string | null }[];
+  shows: { show: string | null; hours: number; plays: number; episodes: number; finished: number; firstPlayed: string | null; lastPlayed: string | null; state: SpokenState }[];
   recent: { ts: string; day: string; show: string | null; episode: string | null; uri: string | null; minutes: number }[];
 };
 

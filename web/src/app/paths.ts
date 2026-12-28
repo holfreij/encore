@@ -3,6 +3,7 @@ import type { RecapKind } from "../api/types";
 export const artistPath = (name: string) => `/music/artist/${encodeURIComponent(name)}`;
 export const songPath = (songKey: string) => `/music/song/${encodeURIComponent(songKey)}`;
 export const albumPath = (artist: string, album: string) => `/music/album/${encodeURIComponent(artist)}/${encodeURIComponent(album)}`;
+export const showPath = (kind: "podcasts" | "audiobooks", show: string) => `/${kind}/${encodeURIComponent(show)}`;
 export const RECAP_SLUGS = { weekly: "week", monthly: "month", yearly: "year" } as const satisfies Record<RecapKind, string>;
 export type RecapSlug = (typeof RECAP_SLUGS)[RecapKind];
 /** Where an old Ask link goes: its questions were discarded, so `/ask` and `/ask/:id` open the chat. */
