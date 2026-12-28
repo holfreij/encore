@@ -59,7 +59,10 @@ const remembered: MiddlewareHandler<Env> = async (c, next) => {
   const { db, settings, now } = c.var.deps;
   const { timezone, weekendDays, homeCountry, historyStart, llm } = settings.get();
   const url = new URL(c.req.url);
-  const key = JSON.stringify([url.pathname, url.search, localTime(now(), timezone).day, timezone, weekendDays, homeCountry, historyStart, llm.digestSlot.weekday]);
+  const { day: today, hour } = localTime(now(), timezone);
+  // Forgotten counts its days back from this moment, not from the start of the day.
+  const at = url.pathname.endsWith("/stats/forgotten") ? `${today}T${hour}` : today;
+  const key = JSON.stringify([url.pathname, url.search, at, timezone, weekendDays, homeCountry, historyStart, llm.digestSlot.weekday]);
   const found = resultsOf(db).look<string>(key, { now: now() });
   if (found.hit) return c.body(found.value, 200, { "Content-Type": "application/json" });
   await next();
