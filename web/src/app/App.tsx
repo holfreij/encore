@@ -12,6 +12,7 @@ const When = lazy(() => import("../surfaces/When").then((m) => ({ default: m.Whe
 const Discovery = lazy(() => import("../surfaces/Discovery").then((m) => ({ default: m.Discovery })));
 const Records = lazy(() => import("../surfaces/Records").then((m) => ({ default: m.Records })));
 const Music = lazy(() => import("../surfaces/Music").then((m) => ({ default: m.Music })));
+const Spoken = lazy(() => import("../surfaces/Podcasts").then((m) => ({ default: m.Spoken })));
 const ArtistPage = lazy(() => import("../surfaces/entity/ArtistPage").then((m) => ({ default: m.ArtistPage })));
 const AlbumPage = lazy(() => import("../surfaces/entity/AlbumPage").then((m) => ({ default: m.AlbumPage })));
 const SongPage = lazy(() => import("../surfaces/entity/SongPage").then((m) => ({ default: m.SongPage })));
@@ -81,8 +82,15 @@ export function App() {
           <Route path="/music/albums">{() => <Music tab="albums" />}</Route>
           <Route path="/music/songs">{() => <Music tab="songs" />}</Route>
           <Route path="/music/forgotten">{() => <Music tab="forgotten" />}</Route>
-          <Route path="/music/podcasts">{() => <Music tab="podcasts" />}</Route>
-          <Route path="/music/audiobooks">{() => <Music tab="audiobooks" />}</Route>
+          <Route path="/music/podcasts">
+            <Redirect to="/podcasts" replace />
+          </Route>
+          <Route path="/music/audiobooks">
+            <Redirect to="/audiobooks" replace />
+          </Route>
+
+          <Route path="/podcasts">{() => <Spoken key="podcasts" kind="podcasts" />}</Route>
+          <Route path="/audiobooks">{() => <Spoken key="audiobooks" kind="audiobooks" />}</Route>
 
           <Route path="/patterns">
             <Redirect to="/patterns/when" replace />

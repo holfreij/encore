@@ -14,7 +14,8 @@ One instance serves one person. Your data stays in a single SQLite file on your 
 
 - **Home**: this week against your usual, then time listened, plays and listens for any range, with top artists, songs and albums; below them, what encore made for you and your latest recap.
 - **Plays**: the full log, searchable and filterable by device and source.
-- **Music**: every artist, album and song you have played, each with its own page, plus favourites you stopped playing and the podcasts you listen to.
+- **Music**: every artist, album and song you have played, each with its own page, plus favourites you stopped playing.
+- **Podcasts** and **Audiobooks**: the shows and books you listen to by hours, with the latest episodes and chapters.
 - **Patterns**: when in the week you listen, which artists defined which months, genres, moods and release decades over time, the music you find each month and the artists you come back to, your records and milestones, how plays end and when you skip, and trips and devices.
 
 **Play** (needs an AI provider)
