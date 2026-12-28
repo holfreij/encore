@@ -27,6 +27,7 @@ import { chatRoutes } from "./routes/chat";
 import { callbackRoute, spotifyRoutes } from "./routes/spotify";
 import { artistRoutes, playRoutes } from "./routes/corrections";
 import { entityRoutes, historyRoutes, searchRoutes, statsRoutes } from "./routes/stats";
+import { showRoutes } from "./routes/shows";
 import { settingsRoutes } from "./routes/settings";
 import { PUBLIC_SHARE_HEADERS, publicShareRoutes, shareRoutes } from "./routes/share";
 import { statusRoutes } from "./routes/status";
@@ -121,6 +122,7 @@ export function createApp(deps: Deps) {
   app.route("/api/history", historyRoutes);
   app.route("/api/plays", playRoutes);
   app.route("/api/artists", artistRoutes);
+  app.route("/api/shows", showRoutes);
   app.route("/api/search", searchRoutes);
   app.route("/api/sets", setRoutes);
   app.route("/api/picks", pickRoutes);

@@ -22,6 +22,8 @@ export type Deps = {
   discord: DiscordSource;
   ops: { backups: Backups; alerts: AlertMonitor };
   now: () => number;
+  /** For the few outside calls a route makes itself. */
+  fetchFn?: typeof fetch;
 };
 
 export type Env = { Variables: { deps: Deps } };

@@ -16,6 +16,7 @@ import { SearchField } from "../../ui/SearchField";
 import { Select } from "../../ui/Select";
 import { EmptyState } from "../../ui/States";
 import { SPOKEN_COPY } from "../Podcasts";
+import { GenreButton } from "./GenreButton";
 import { EntityLoading, EntityMissing, Listening, usePeriod } from "./parts";
 
 const RECENT = { value: "recent", label: "Last played" } as const;
@@ -128,6 +129,7 @@ export function ShowPage({ kind, name }: { kind: SpokenKind; name: string }) {
         kind={copy.art}
         credits={STATE_LINE[d.state]}
         detail={d.allTime.days === 1 ? `Played on one day, ${fmtDate(d.allTime.firstPlayed, timezone)}` : `First played ${fmtDate(d.allTime.firstPlayed, timezone)}, last played ${fmtAgo(d.allTime.lastPlayed)}`}
+        actions={<GenreButton key={d.show} kind={kind} show={d.show} genre={d.genre} />}
         aside={<RangePicker />}
       />
       <Listening totals={d.totals} timeline={d.timeline} />

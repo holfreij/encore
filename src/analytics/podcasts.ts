@@ -60,6 +60,10 @@ function standings(db: Db, kind: SpokenKind, today: string, show?: string) {
   return new Map(rows.map((r) => [r.show, { state: spokenState(kind, { ms: r.ms, lastDay: r.last_day, endedLast: r.ended_last === 1 }, today), firstEver: iso(r.first_ts)!, lastEver: iso(r.last_ts)! }]));
 }
 
+/** Genres by show name; a show without one is not in it. */
+const genres = (db: Db, kind: SpokenKind, show?: string) =>
+  new Map(db.all<{ show: string; genre: string }>(sql`select show, genre from show_genres where kind = ${kind} ${show === undefined ? sql`` : sql`and show = ${show}`}`).map((g) => [g.show, g.genre]));
+
 /** Hours of podcasts and audiobooks, which the music figures leave out. */
 export function spokenHours(db: Db, range: Range) {
   const of = (kind: SpokenKind) => hours(db.all<{ ms: number | null }>(sql`select sum(${EPISODE_MS}) as ms from plays p where ${spokenWhere(kind, range)}`)[0]?.ms ?? 0);
@@ -77,11 +81,12 @@ function spoken(db: Db, kind: SpokenKind, { range, limit, recent: latest = limit
     select p.ts, p.day, p.show_name as show, p.episode_name as episode, p.episode_uri as uri, ${EPISODE_MS} as ms
     from plays p where ${where} order by p.ts desc, p.id desc limit ${latest}`);
   const standing = today ? standings(db, kind, today) : null;
+  const genre = genres(db, kind);
   const total = db.all<{ ms: number | null; plays: number }>(sql`select sum(${EPISODE_MS}) as ms, count(*) as plays from plays p where ${where}`)[0]!;
   return {
     hours: hours(total.ms ?? 0),
     plays: total.plays,
-    shows: shows.map((s) => ({ show: s.show, hours: hours(s.ms), plays: s.plays, episodes: s.episodes, finished: s.finished, firstPlayed: iso(s.first_ts), lastPlayed: iso(s.last_ts), ...standing?.get(s.show) })),
+    shows: shows.map((s) => ({ show: s.show, genre: genre.get(s.show ?? "") ?? null, hours: hours(s.ms), plays: s.plays, episodes: s.episodes, finished: s.finished, firstPlayed: iso(s.first_ts), lastPlayed: iso(s.last_ts), ...standing?.get(s.show) })),
     recent: recent.map((r) => ({ ts: iso(r.ts)!, day: r.day, show: r.show, episode: r.episode, uri: r.uri, minutes: r.ms / 60_000 })),
   };
 }
@@ -108,6 +113,7 @@ export function spokenShow(db: Db, kind: SpokenKind, { show, range, period, toda
   const sum = (key: "ms" | "plays" | "listens") => timeline.reduce((n, t) => n + t[key], 0);
   return {
     show,
+    genre: genres(db, kind, show).get(show) ?? null,
     state: standings(db, kind, today, show).get(show)!.state,
     totals: { hours: hours(sum("ms")), plays: sum("plays"), listens: sum("listens") },
     allTime: {

@@ -5,7 +5,7 @@ import { trailFor } from "../web/src/app/nav";
 import { nameKey, namePath } from "../web/src/lib/listening";
 import { pickParts, pickShows, type SpokenRow } from "../web/src/lib/spoken";
 
-const show = (name: string | null, extra: Partial<SpokenRow> = {}): SpokenRow => ({ show: name, hours: 1, plays: 1, episodes: 1, finished: 0, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", state: "active", firstEver: "2026-01-01T00:00:00Z", lastEver: "2026-01-01T00:00:00Z", ...extra });
+const show = (name: string | null, extra: Partial<SpokenRow> = {}): SpokenRow => ({ show: name, genre: null, hours: 1, plays: 1, episodes: 1, finished: 0, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", state: "active", firstEver: "2026-01-01T00:00:00Z", lastEver: "2026-01-01T00:00:00Z", ...extra });
 const part = (name: string, extra: Partial<SpokenPart> = {}): SpokenPart => ({ uri: name, episode: name, minutes: 1, plays: 1, finished: false, firstPlayed: "2026-01-01T00:00:00Z", lastPlayed: "2026-01-01T00:00:00Z", ...extra });
 const names = (rows: SpokenRow[]) => rows.map((r) => r.show);
 

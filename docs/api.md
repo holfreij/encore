@@ -824,11 +824,11 @@ Params: `limit` (1-1000, default 20) shows, `recent` (1-100, default `limit`, at
 
 ```json
 { "hours": 0.17, "plays": 34,
-  "shows": [{ "show": "Show", "hours": 0.07, "plays": 1, "episodes": 1, "finished": 0, "firstPlayed": "...", "lastPlayed": "...", "state": "active", "firstEver": "...", "lastEver": "..." }],
+  "shows": [{ "show": "Show", "genre": "History", "hours": 0.07, "plays": 1, "episodes": 1, "finished": 0, "firstPlayed": "...", "lastPlayed": "...", "state": "active", "firstEver": "...", "lastEver": "..." }],
   "recent": [{ "ts": "...", "day": "2025-07-25", "show": "Show", "episode": "Episode", "uri": "spotify:episode:...", "minutes": 4 }] }
 ```
 
-`finished` counts the episodes that played to their end (`trackdone`) in the range. `firstPlayed` and `lastPlayed` are in the range; `firstEver`, `lastEver` and `state` are about all time. `state` is `active` (played in the last 30 days), else `paused`; a book can also be `finished`: an hour or more, the latest chapter with a minute or more played to its end, and nothing for 7 days. A show or book with under 5 minutes in all is left out of every figure here, of `/api/entities/show` and of the overview's `spoken`; its plays stay in `/api/history`. "Finished" is a guess, because the history does not say how many chapters a book has.
+`genre` is `null` until it is set (see [Corrections](#genres-of-shows-and-books)). `finished` counts the episodes that played to their end (`trackdone`) in the range. `firstPlayed` and `lastPlayed` are in the range; `firstEver`, `lastEver` and `state` are about all time. `state` is `active` (played in the last 30 days), else `paused`; a book can also be `finished`: an hour or more, the latest chapter with a minute or more played to its end, and nothing for 7 days. A show or book with under 5 minutes in all is left out of every figure here, of `/api/entities/show` and of the overview's `spoken`; its plays stay in `/api/history`. "Finished" is a guess, because the history does not say how many chapters a book has.
 
 ### `GET /api/stats/audiobooks`
 
@@ -993,7 +993,7 @@ A name that counts as another artist is `404 artist_alias` with `details: { "can
 One podcast (`kind=episode`) or audiobook (`kind=audiobook`). Params: `from?`, `to?`, `period?`. `404` when it has under 5 minutes in all; a range without plays gives zero totals and no episodes. `allTime` and `state` ignore the range; `rank` and `share` are by hours among shows of the same kind. Episodes come latest first.
 
 ```json
-{ "show": "Show", "state": "active",
+{ "show": "Show", "genre": "History", "state": "active",
   "totals": { "hours": 1.5, "plays": 4, "listens": 3 },
   "allTime": { "hours": 12.3, "rank": 2, "share": 0.08, "days": 20, "episodes": 18, "finished": 15, "firstPlayed": "...", "lastPlayed": "..." },
   "timeline": [{ "period": "2026-01", "hours": 1.5, "plays": 4, "listens": 3 }],
@@ -1067,6 +1067,13 @@ The owner's fixes to the history. Both are undoable.
 - `GET /api/artists/aliases`: `{ "items": [{ "alias": "Larry Fisherman", "canonical": "Mac Miller", "createdAt": "..." }] }`, sorted by alias.
 - `POST /api/artists/aliases` `{ "alias": "Larry Fisherman", "canonical": "Mac Miller" }`: `201` with the alias. Both must be artists with plays (`404 unknown_artist`). `400 same_artist`; `409 already_alias` when the alias already counts as someone; `409 alias_chain` when the canonical artist is itself an alias, or other artists count as the alias.
 - `DELETE /api/artists/aliases?alias=Larry%20Fisherman`: undoes it. `{ "removed": "Larry Fisherman" }`, or `404 not_alias`.
+
+### Genres of shows and books
+
+Spotify gives podcasts and audiobooks no genre, so encore keeps its own. `kind` is `episode` (a podcast) or `audiobook`; a show or book without plays is `404`.
+
+- `PUT /api/shows/genre` `{ "kind": "episode", "show": "Show", "genre": "History" }`: sets it (1-60 characters, not `-`), or takes it away with `null`. `{ "genre": "History" }`.
+- `POST /api/shows/genre/lookup` `{ "kind": "episode", "show": "Show" }`: asks Apple's public catalogue (the US store, then `HOME_COUNTRY`'s if that is set) for a show with the same title. It sends the title and the store's country, runs only when the owner asks, and saves nothing. `{ "genre": "History" }`, or `null` without a match; `502 catalogue_unavailable` when Apple does not answer.
 
 ## Tracks
 

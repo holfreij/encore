@@ -83,7 +83,7 @@ export function testApp(env: Record<string, string> = {}, fetchFn: typeof fetch 
   const llm = services.llm;
   const discord = new DiscordHost(settings, { db, config, settings, services, now: Date.now }, fetchFn);
   const ops = createOps({ db, config, settings, spotifyAuth, spotify, discord, fetchFn, remote: options.remote });
-  const app = createApp({ db, config, settings, passkeys: new Passkeys(db, config), spotifyAuth, spotify, jobs, services, discord, ops, now: Date.now });
+  const app = createApp({ db, config, settings, passkeys: new Passkeys(db, config), spotifyAuth, spotify, jobs, services, discord, ops, now: Date.now, fetchFn });
   const request = (path: string, init: RequestInit & { json?: unknown } = {}) => {
     const { json, ...rest } = init;
     return app.request(path, json === undefined ? rest : { method: "POST", ...rest, body: JSON.stringify(json), headers: { "content-type": "application/json", ...rest.headers } });

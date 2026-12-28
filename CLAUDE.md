@@ -53,6 +53,7 @@ One Bun process (`src/main.ts`) serves the API and the built UI and runs the job
 - Cleanup never removes saved songs or playlist items by itself. It lists proposals; only an explicit approval through the HTTP route applies them, and every batch can be undone.
 - Never start playback without a user action.
 - Spotify is the only source of listening. No imports or scrobbles from Last.fm, ListenBrainz or other services.
+- A show or book title goes to another service only when the owner presses Look up for it (`src/genres/service.ts`). No job looks up genres.
 - Never store or log `ip_addr` from the export.
 - AI is optional. Every surface works without an AI provider; AI entry points hide or point once to Settings, never a warning on every page.
 - Every AI call goes through `src/llm` (Vercel AI SDK; Anthropic, OpenAI, Google, OpenAI-compatible) so the ledger records it and the monthly cap applies.
