@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { sql } from "drizzle-orm";
+import { remember } from "../../analytics/remember";
 import { mostPlayedCountry } from "../../analytics/trips";
 import { enrichmentProgress } from "../../ingest/live/enrich";
 import { getJobState, type JobState } from "../../jobs/state";
@@ -24,13 +25,17 @@ export const statusRoutes = new Hono<Env>().get("/", (c) => {
   const auth = spotifyAuth.status();
   const gate = spotify.gate();
   const importState = getJobState(db, "import");
-  const counts = db.all<{ plays: number; music: number; api: number; live: number }>(
-    sql`select count(*) as plays, coalesce(sum(kind = 'track'), 0) as music, coalesce(sum(source = 'api'), 0) as api, coalesce(sum(source = 'live'), 0) as live from plays`,
-  )[0]!;
+  // Every open page asks for this once a minute, so the counts are only redone after a change.
+  const counted = <T>(what: string, count: () => T) => remember(db, `status:${what}`, { now: now(), lagMs: 0 }, count);
+  const counts = counted("plays", () =>
+    db.all<{ plays: number; music: number; api: number; live: number }>(
+      sql`select count(*) as plays, coalesce(sum(kind = 'track'), 0) as music, coalesce(sum(source = 'api'), 0) as api, coalesce(sum(source = 'live'), 0) as live from plays`,
+    )[0]!,
+  );
   return c.json({
     timezone: settings.timezone,
     weekendDays: settings.weekendDays,
-    homeCountry: settings.homeCountry ?? mostPlayedCountry(db) ?? null,
+    homeCountry: settings.homeCountry ?? counted("country", () => mostPlayedCountry(db)) ?? null,
     spotify: {
       connected: auth.connected,
       userId: auth.userId,
@@ -41,9 +46,9 @@ export const statusRoutes = new Hono<Env>().get("/", (c) => {
       pacing: { minIntervalMs: settings.spotifyIntervalMs, queued: spotify.pacer.pending(), calls: spotify.pacer.calls },
     },
     poll: job(getJobState(db, "poll")),
-    enrichment: { ...enrichmentProgress(db), ...job(getJobState(db, "enrich")), art: job(getJobState(db, "art")) },
+    enrichment: { ...counted("enrichment", () => enrichmentProgress(db)), ...job(getJobState(db, "enrich")), art: job(getJobState(db, "art")) },
     import: importState ? { lastImportAt: iso(importState.lastSuccessAt), result: importState.data } : null,
-    tags: tagCoverage(db),
+    tags: counted("tags", () => tagCoverage(db)),
     live: { watch: job(getJobState(db, "watch")), radar: job(getJobState(db, "radar")), library: job(getJobState(db, "library")), living: job(getJobState(db, "living")) },
     plays: counts,
     ai: { configured: llm.configured, provider: llm.provider, model: llm.model, webSearch: llm.webSearch },

@@ -124,11 +124,11 @@ function buildContext(deps: LivingDeps): BuildContext {
 }
 
 /** The playlist's contents after a refresh now, from the database alone. */
-export function nextItems(deps: LivingDeps, row: LivingRow): LivingTrack[] {
+export function nextItems(deps: LivingDeps, row: LivingRow, build: typeof buildRule = buildRule): LivingTrack[] {
   const { rule } = specOf(row);
   const ctx = buildContext(deps);
   const playlistId = row.removedAt === null ? row.playlistId : null;
-  const candidates = buildRule(deps.db, rule, { ...ctx, seed: `${row.kind}:${periodOf(rule.schedule, ctx.now, ctx.timezone) ?? ""}` });
+  const candidates = build(deps.db, rule, { ...ctx, seed: `${row.kind}:${periodOf(rule.schedule, ctx.now, ctx.timezone) ?? ""}` });
   if (!rule.rolling) return replaceMerge(candidates, rule.limit);
   return rollingMerge(currentItems(deps.db, row.kind, playlistId), candidates, { cap: rule.limit, perRefresh: rule.rolling.perRefresh, placed: placedKeys(deps.db, row.kind, playlistId) });
 }

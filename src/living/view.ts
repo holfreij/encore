@@ -1,8 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
+import { remember } from "../analytics/remember";
 import type { Db } from "../db/client";
 import { livingRefreshes } from "../db/schema";
 import { withArtwork } from "../library/artwork";
+import { localTime } from "../plays/localTime";
 import { livingCoverUrl } from "./cover";
+import { buildRule } from "./engine";
 import { specOf } from "./kinds";
 import { currentItems, livingRows, nextItems, requireLivingRow, WRITE_SCOPE, type LivingDeps } from "./refresh";
 import { nextRefreshDay, type LivingRow } from "./schedule";
@@ -11,6 +14,13 @@ const HISTORY = 30;
 /** Songs the list shows of each playlist. */
 const LIST_SONGS = 5;
 const iso = (ts: number | null) => (ts === null ? null : new Date(ts).toISOString());
+
+/** A rule's songs for showing: the pages ask for every playlist at once, and most rules read the whole history. A refresh builds its own. */
+const rememberedRule: typeof buildRule = (db, rule, ctx) => {
+  const { day, hour } = localTime(ctx.now, ctx.timezone);
+  const key = JSON.stringify(["rule", rule, ctx.seed, ctx.timezone, day, hour]);
+  return remember(db, key, { now: ctx.now, choices: true }, () => buildRule(db, rule, ctx));
+};
 
 function lastChange(db: Db, row: LivingRow) {
   if (!row.playlistId) return null;
@@ -35,7 +45,7 @@ function withSongs(deps: LivingDeps, row: LivingRow, songs: number) {
   const now = deps.now();
   const { timezone } = deps.settings.get();
   const live = row.removedAt === null ? row.playlistId : null;
-  const next = nextItems(deps, row);
+  const next = nextItems(deps, row, rememberedRule);
   const current = currentItems(deps.db, row.kind, live);
   const summary = {
     kind: row.kind,
@@ -89,7 +99,7 @@ export function livingDetail(deps: LivingDeps, kind: string) {
   return {
     ...summary(deps, row),
     items: withArtwork(deps.db, items),
-    preview: items.length ? [] : withArtwork(deps.db, nextItems(deps, row)),
+    preview: items.length ? [] : withArtwork(deps.db, nextItems(deps, row, rememberedRule)),
     history: history.map((h) => ({
       id: h.id,
       at: new Date(h.at).toISOString(),

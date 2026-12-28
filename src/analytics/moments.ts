@@ -30,6 +30,8 @@ export function weekMoments(db: Db, { from, today }: { from: string; today: stri
   const span = { from, to: today };
   const start = db.all<{ day: string | null }>(sql`select min(p.day) as day from plays p where ${musicWhere({})}`)[0]?.day ?? null;
   if (!start) return [];
+  // Each fact reads the whole history, so later ones are only worked out while there is room for them.
+  const full = () => out.length >= MOMENTS_LIMIT;
   const settled = start <= shiftDay(from, -MOMENT_HISTORY_DAYS);
   const out = [];
   const record = settled ? recordsSetIn(db, span)[0] : undefined;
@@ -38,9 +40,11 @@ export function weekMoments(db: Db, { from, today }: { from: string; today: stri
   if (milestone) out.push({ kind: "milestone" as const, target: "records" as const, milestone });
   const found = settled ? newArtists(db, span) : [];
   if (found.length) out.push({ kind: "newArtists" as const, target: "discovery" as const, count: found.length, artists: withArtistImages(db, found.slice(0, 3)) });
+  if (full()) return out;
   const streak = currentStreak(db, today);
   if (streak && streak.days >= MOMENT_STREAK_DAYS) out.push({ kind: "streak" as const, target: "records" as const, ...streak });
+  if (full()) return out;
   const back = comebacks(db, { range: span, limit: 1 }).items[0];
   if (back) out.push({ kind: "comeback" as const, target: "discovery" as const, comeback: back });
-  return out.slice(0, MOMENTS_LIMIT);
+  return out;
 }

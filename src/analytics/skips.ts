@@ -45,12 +45,22 @@ export function skipProfile(db: Db, where: SQL, weekendDays: readonly number[]) 
   ) as Record<ContextDimension, { value: string; plays: number; skips: number; skipRate: number | null }[]>;
 }
 
+type SongList = "most_place" | "early_place" | "never_place";
+
 export function skips(db: Db, { range, minPlays, limit }: { range: Range; minPlays: number; limit: number }) {
   const where = musicWhere(range);
   const summary = db.all<StatsRow>(sql`select ${STATS} from ${MUSIC} where ${where}`)[0]!;
-  const songs = sql`select * from (${songStatsSql(where)}) where skip_known >= ${minPlays}`;
-  const list = (order: string, filter = "1") =>
-    db.all<SongRow>(sql`select * from (${songs}) where ${sql.raw(filter)} order by ${sql.raw(order)}, song_key limit ${limit}`).map(songWithStats);
+  // The three song lists in one read: a song's place in each, with the songs a list leaves out ranked last.
+  const ranked = db.all<SongRow & Record<SongList, number>>(sql`
+    select * from (
+      select *,
+        row_number() over (order by 1.0 * skips / skip_known desc, skip_known desc, song_key) as most_place,
+        row_number() over (order by early_skips > 0 desc, early_skips desc, skip_known desc, song_key) as early_place,
+        row_number() over (order by skips = 0 desc, skip_known desc, song_key) as never_place
+      from (${songStatsSql(where)}) where skip_known >= ${minPlays}
+    ) where most_place <= ${limit} or early_place <= ${limit} or never_place <= ${limit}`);
+  const list = (place: SongList, belongs: (row: SongRow) => boolean = () => true) =>
+    ranked.filter((r) => r[place] <= limit && belongs(r)).sort((a, b) => a[place] - b[place]).map(songWithStats);
   const artists = db.all<StatsRow & { artist: string }>(sql`
     select t.artist, ${STATS} from ${MUSIC} where ${where}
     group by t.artist having skip_known >= ${minPlays}
@@ -63,13 +73,13 @@ export function skips(db: Db, { range, minPlays, limit }: { range: Range; minPla
   return {
     minPlays,
     summary: { plays: summary.plays, skips: summary.skips, skipRate: rate(summary.skips, summary.skip_known), earlySkips: summary.early_skips, outcomes: outcomeCounts(db, where) },
-    mostSkippedTracks: songsThrough(list("1.0 * skips / skip_known desc, skip_known desc")),
+    mostSkippedTracks: songsThrough(list("most_place")),
     mostSkippedArtists: withArtistImages(
       db,
       artists.map((a) => ({ artist: a.artist, ...stats(a), playedThrough: artistsThrough.get(a.artist) ?? 0 })),
     ),
-    earlySkips: songsThrough(list("early_skips desc, skip_known desc", "early_skips > 0")),
-    neverSkipped: songsThrough(list("skip_known desc", "skips = 0")),
+    earlySkips: songsThrough(list("early_place", (r) => r.early_skips > 0)),
+    neverSkipped: songsThrough(list("never_place", (r) => r.skips === 0)),
   };
 }
 
@@ -121,18 +131,26 @@ export function momentSplit(
 ) {
   const where = sql`${musicWhere(range)} and ${SKIP_KNOWN}`;
   const songs = db.all<SongRow>(sql`select * from (${songStatsSql(where)}) where skip_known >= ${minPlays}`);
-  const eligible = sql`t.song_key in (select song_key from (${songStatsSql(where)}) where skip_known >= ${minPlays})`;
-  const contextRows = db.all<ContextRow>(
-    sql.join(
-      splitDimensions(weekendDays).map(
-        ([dimension, expr]) => sql`
-          select t.song_key, ${dimension} as dimension, ${expr} as value, count(*) as plays, sum(${SKIPPED}) as skips
-          from ${MUSIC} where ${where} and ${eligible} and ${expr} is not null
-          group by t.song_key, value having count(*) >= ${minContextPlays}`,
-      ),
+  const dimensions = splitDimensions(weekendDays);
+  // One read of the eligible songs' plays, grouped once per dimension.
+  const contextRows = db.all<ContextRow>(sql`
+    with eligible as materialized (
+      select t.song_key, ${SKIPPED} as skipped, ${sql.join(
+        dimensions.map(([dimension, expr]) => sql`${expr} as ${sql.identifier(dimension)}`),
+        sql`, `,
+      )}
+      from ${MUSIC} where ${where} and t.song_key in (select value from json_each(${JSON.stringify(songs.map((s) => s.song_key))}))
+    )
+    ${sql.join(
+      dimensions.map(([dimension]) => {
+        const value = sql.identifier(dimension);
+        return sql`
+          select song_key, ${dimension} as dimension, ${value} as value, count(*) as plays, sum(skipped) as skips
+          from eligible where ${value} is not null
+          group by song_key, ${value} having count(*) >= ${minContextPlays}`;
+      }),
       sql` union all `,
-    ),
-  );
+    )}`);
   const contextsBySong = new Map<string, ContextStat[]>();
   for (const r of contextRows) {
     const list = contextsBySong.get(r.song_key) ?? [];

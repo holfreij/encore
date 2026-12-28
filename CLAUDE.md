@@ -42,6 +42,8 @@ One Bun process (`src/main.ts`) serves the API and the built UI and runs the job
 
 **Resumed listening.** The watcher credits a song first seen partway with its full position. For an episode or chapter it credits at most the time since the previous poll.
 
+**Results are remembered.** An all-time figure reads every play (seconds on a Celeron). `src/analytics/remember.ts` keeps results until temp triggers in SQLite report a change, and lets live plays lag 15 minutes. A new `/api/stats` or `/api/entities` route is covered by its middleware: if it reads a table without a trigger there, add one; if it depends on a setting, add that to the key; if it is quick and about now, list it in `LIVE` (`src/http/routes/stats.ts`). `openDb` and the import run `pragma optimize`: without table statistics SQLite reads all plays to find one artist's.
+
 ## Product rules
 
 - A skip is not a dislike. Use skips as context, never as a negative signal on their own.
