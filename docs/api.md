@@ -812,7 +812,7 @@ Params: `limit` (1-1000, default 20) shows, `recent` (1-100, default `limit`, at
   "recent": [{ "ts": "...", "day": "2025-07-25", "show": "Show", "episode": "Episode", "uri": "spotify:episode:...", "minutes": 4 }] }
 ```
 
-`finished` counts the episodes that played to their end (`trackdone`) in the range. `firstPlayed` and `lastPlayed` are in the range; `firstEver`, `lastEver` and `state` are about all time. `state` is `tried` (under 5 minutes in all), `active` (played in the last 30 days), else `paused`; a book can also be `finished`: an hour or more, the latest chapter with a minute or more played to its end, and nothing for 7 days. That is a guess, because the history does not say how many chapters a book has.
+`finished` counts the episodes that played to their end (`trackdone`) in the range. `firstPlayed` and `lastPlayed` are in the range; `firstEver`, `lastEver` and `state` are about all time. `state` is `active` (played in the last 30 days), else `paused`; a book can also be `finished`: an hour or more, the latest chapter with a minute or more played to its end, and nothing for 7 days. A show or book with under 5 minutes in all is left out of every figure here, of `/api/entities/show` and of the overview's `spoken`; its plays stay in `/api/history`. "Finished" is a guess, because the history does not say how many chapters a book has.
 
 ### `GET /api/stats/audiobooks`
 
@@ -974,7 +974,7 @@ A name that counts as another artist is `404 artist_alias` with `details: { "can
 
 ### `GET /api/entities/show?kind=episode&name=...`
 
-One podcast (`kind=episode`) or audiobook (`kind=audiobook`). Params: `from?`, `to?`, `period?`. `404` when it was never played; a range without plays gives zero totals and no episodes. `allTime` and `state` ignore the range; `rank` and `share` are by hours among shows of the same kind. Episodes come latest first.
+One podcast (`kind=episode`) or audiobook (`kind=audiobook`). Params: `from?`, `to?`, `period?`. `404` when it has under 5 minutes in all; a range without plays gives zero totals and no episodes. `allTime` and `state` ignore the range; `rank` and `share` are by hours among shows of the same kind. Episodes come latest first.
 
 ```json
 { "show": "Show", "state": "active",

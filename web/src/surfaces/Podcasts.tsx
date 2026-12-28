@@ -41,14 +41,12 @@ const FILTERS: Record<SpokenKind, { value: ShowFilter; label: string }[]> = {
     { value: "all", label: "All shows" },
     { value: "active", label: "Played lately" },
     { value: "paused", label: "Not played lately" },
-    { value: "tried", label: "Only tried" },
   ],
   audiobooks: [
     { value: "all", label: "All books" },
     { value: "active", label: "In progress" },
     { value: "finished", label: "Looks finished" },
     { value: "paused", label: "Not played lately" },
-    { value: "tried", label: "Only tried" },
   ],
 };
 
@@ -57,7 +55,6 @@ const FILTER_LINE: Record<Exclude<ShowFilter, "all">, string> = {
   active: "Played in the last 30 days",
   paused: "Not played for 30 days or more",
   finished: "A guess: the latest chapter played to its end, and nothing followed for a week",
-  tried: "Under 5 minutes in all",
 };
 
 const FIRST_ROWS = 50;

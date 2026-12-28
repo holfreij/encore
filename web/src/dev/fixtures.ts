@@ -391,7 +391,7 @@ function worsen(path: string, body: Json): unknown {
       plays: 1234567,
       shows: [
         { show: LONG_ALBUM, hours: 98765.4, plays: 1234567, episodes: 123456, finished: 98765, state: "active", firstEver: "2021-01-01T00:00:00.000Z", lastEver: "2026-11-13T00:00:00.000Z", firstPlayed: "2021-01-01T00:00:00.000Z", lastPlayed: "2026-11-13T00:00:00.000Z" },
-        { show: null, hours: 0.01, plays: 1, episodes: 1, finished: 0, state: "tried", firstEver: "2021-01-01T00:00:00.000Z", lastEver: "2026-11-13T00:00:00.000Z", firstPlayed: null, lastPlayed: null },
+        { show: null, hours: 0.01, plays: 1, episodes: 1, finished: 0, state: "paused", firstEver: "2021-01-01T00:00:00.000Z", lastEver: "2026-11-13T00:00:00.000Z", firstPlayed: null, lastPlayed: null },
       ],
       recent: [{ ts: "2026-11-13T10:00:00.000Z", day: "2026-11-13", show: LONG_ARTIST, episode: LONG_SONG, uri: null, minutes: 1234 }],
     };

@@ -37,7 +37,7 @@ const FILTERS: Record<SpokenKind, { value: PartFilter; label: string }[]> = { po
 const FIRST_ROWS = 50;
 
 /** Where the owner stands, as words after the dates. Podcasts have no end, so only a book can look finished. */
-const STATE_LINE: Partial<Record<ShowData["state"], string>> = { finished: "Looks finished", tried: "Only tried" };
+const STATE_LINE: Partial<Record<ShowData["state"], string>> = { finished: "Looks finished" };
 
 function Parts({ kind, parts }: { kind: SpokenKind; parts: ShowData["episodes"] }) {
   const copy = SPOKEN_COPY[kind];

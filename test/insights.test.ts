@@ -292,7 +292,7 @@ describe("podcasts", () => {
 
   test("an episode played for a few seconds keeps those seconds, not rounded to zero minutes", () => {
     const d = testDb();
-    seed(d, [], [play("2026-01-05T10:00:00Z", null as unknown as string, 20_000, { kind: "episode", episodeUri: "spotify:episode:e1", episodeName: "e1", showName: "Show" })]);
+    seed(d, [], [play("2026-01-04T10:00:00Z", null as unknown as string, HOUR, { kind: "episode", episodeUri: "spotify:episode:e0", episodeName: "e0", showName: "Show" }), play("2026-01-05T10:00:00Z", null as unknown as string, 20_000, { kind: "episode", episodeUri: "spotify:episode:e1", episodeName: "e1", showName: "Show" })]);
 
     const [episode] = podcasts(d, { range: {}, limit: 10 }).recent;
 
@@ -305,10 +305,9 @@ describe("a show or book", () => {
     play(ts, null as unknown as string, minutes * 60_000, { kind, episodeUri: `spotify:episode:${name}`, episodeName: name, showName: show, reasonEnd: ended ? "trackdone" : "endplay" });
   const today = "2026-06-30";
 
-  test("its state: tried, active, paused, and finished for books only", () => {
+  test("its state: active, paused, and finished for books only", () => {
     const d = testDb();
     seed(d, [], [
-      part("episode", "2026-06-29T10:00:00Z", "Tried", "t1", 4),
       part("episode", "2026-06-01T10:00:00Z", "Active", "a1", 60),
       part("episode", "2026-05-31T10:00:00Z", "Paused", "p1", 60),
       part("audiobook", "2026-06-20T10:00:00Z", "Done", "d1", 70),
@@ -319,12 +318,27 @@ describe("a show or book", () => {
       part("audiobook", "2026-03-02T10:00:00Z", "Left", "l2", 10, false),
     ]);
     const states = (r: ReturnType<typeof podcasts>) => Object.fromEntries(r.shows.map((s) => [s.show, s.state]));
-    expect(states(podcasts(d, { range: {}, limit: 10, today }))).toEqual({ Tried: "tried", Active: "active", Paused: "paused" });
+    expect(states(podcasts(d, { range: {}, limit: 10, today }))).toEqual({ Active: "active", Paused: "paused" });
     expect(states(audiobooks(d, { range: {}, limit: 10, today }))).toEqual({ Done: "finished", "Between chapters": "active", Left: "paused" });
     // The state is about all time, whatever the range shows.
     const early = audiobooks(d, { range: { to: "2026-03-01" }, limit: 10, today });
     expect(states(early)).toEqual({ Left: "paused" });
     expect(early.shows[0]).toMatchObject({ lastPlayed: "2026-03-01T10:00:00.000Z", firstEver: "2026-03-01T10:00:00.000Z", lastEver: "2026-03-02T10:00:00.000Z" });
+  });
+
+  test("under 5 minutes in all, it counts nowhere; at 5 minutes it does, whatever the range shows", () => {
+    const d = testDb();
+    const sampled = part("audiobook", "2026-06-02T10:00:00Z", "Sampled", "s1", 4.9);
+    seed(d, [], [sampled, part("audiobook", "2026-05-01T10:00:00Z", "Kept", "k1", 3), part("audiobook", "2026-06-01T10:00:00Z", "Kept", "k2", 2), part("episode", "2026-06-01T10:00:00Z", "Sampled", "e1", 60)]);
+    const june = audiobooks(d, { range: { from: "2026-06-01" }, limit: 10, today });
+    expect(june).toMatchObject({ plays: 1, shows: [{ show: "Kept" }], recent: [{ show: "Kept" }] });
+    expect(june.shows).toHaveLength(1);
+    expect(june.recent).toHaveLength(1);
+    expect(spokenHours(d, {}).audiobookHours).toBeCloseTo(5 / 60);
+    expect(spokenShow(d, "audiobook", { show: "Sampled", range: {}, period: "month", today })).toBeNull();
+
+    seed(d, [], [part("audiobook", "2026-06-03T10:00:00Z", "Sampled", "s2", 1)]);
+    expect(audiobooks(d, { range: {}, limit: 10, today }).shows.map((s) => s.show)).toEqual(["Sampled", "Kept"]);
   });
 
   test("its page: the range's listening, all-time standing, and every episode", () => {

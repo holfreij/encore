@@ -1009,7 +1009,7 @@ export type YearCompare = {
 };
 
 /** Where the owner stands with a show or book, all time. `finished` is a guess, for books only. */
-export type SpokenState = "active" | "finished" | "paused" | "tried";
+export type SpokenState = "active" | "finished" | "paused";
 
 /** An episode or chapter. `finished`: it played to its end at least once in the range. */
 export type SpokenPart = { uri: string | null; episode: string | null; minutes: number; plays: number; finished: boolean; firstPlayed: string; lastPlayed: string };

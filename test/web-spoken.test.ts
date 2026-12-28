@@ -11,7 +11,7 @@ const names = (rows: SpokenRow[]) => rows.map((r) => r.show);
 describe("the list of shows", () => {
   const a = show("Alpha", { hours: 1, episodes: 9, lastEver: "2026-03-01T00:00:00Z", firstEver: "2020-01-01T00:00:00Z" });
   const b = show("Béta", { hours: 5, episodes: 2, lastEver: "2026-01-01T00:00:00Z", firstEver: "2025-01-01T00:00:00Z", state: "paused" });
-  const none = show(null, { hours: 3, episodes: 1, lastEver: "2025-06-01T00:00:00Z", firstEver: "2022-01-01T00:00:00Z", state: "tried" });
+  const none = show(null, { hours: 3, episodes: 1, lastEver: "2025-06-01T00:00:00Z", firstEver: "2022-01-01T00:00:00Z", state: "finished" });
   const rows = [a, b, none];
 
   test("sorts by each choice, and what has no name goes last", () => {
@@ -24,7 +24,7 @@ describe("the list of shows", () => {
   });
 
   test("filters by state and by a title typed without its accent", () => {
-    expect(names(pickShows(rows, { sort: "hours", filter: "tried" }))).toEqual([null]);
+    expect(names(pickShows(rows, { sort: "hours", filter: "finished" }))).toEqual([null]);
     expect(names(pickShows(rows, { sort: "hours", filter: "all", q: "BETA" }))).toEqual(["Béta"]);
   });
 

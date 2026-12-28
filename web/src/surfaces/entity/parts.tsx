@@ -269,7 +269,7 @@ export function EntityMissing({
       <PageHeader title={title} actions={!allTime && <RangePicker />} />
       <EmptyState
         size="page"
-        title={allTime ? `No plays of this ${what}` : `No plays of this ${what} in this range`}
+        title={allTime ? (what === "show" || what === "book" ? `Less than 5 minutes of this ${what}` : `No plays of this ${what}`) : `No plays of this ${what} in this range`}
         action={
           allTime ? (
             <AppLink to={home.to} className={buttonClass()}>
