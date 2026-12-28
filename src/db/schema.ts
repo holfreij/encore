@@ -138,7 +138,7 @@ export const trackTags = sqliteTable("track_tags", {
   taggedAt: integer("tagged_at").notNull(),
 });
 
-/** The genre of a podcast (`episode`) or audiobook. Spotify gives none: the owner sets it, or it came from Apple's catalogue. */
+/** The genre of a podcast (`episode`) or audiobook. Spotify gives none: `owner` when it was saved on the show's page, `apple` when it was filled in from Apple's catalogue unseen. */
 export const showGenres = sqliteTable(
   "show_genres",
   {

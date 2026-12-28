@@ -5,7 +5,8 @@ import type { Deps, Env } from "../context";
 import { ApiError, jsonBody, parse } from "../errors";
 
 const show = { kind: z.enum(["episode", "audiobook"]), show: z.string().min(1).max(500) };
-const edit = z.object({ ...show, genre: z.string().trim().min(1).max(60).nullable() }).strict();
+/** "-" is the address for shows without a genre. */
+const edit = z.object({ ...show, genre: z.string().trim().min(1).max(60).refine((g) => g !== "-", "not a genre").nullable() }).strict();
 
 function known<T extends Parameters<typeof isPlayedShow>[1]>({ db }: Deps, body: T): T {
   if (!isPlayedShow(db, body)) throw new ApiError(404, "not_found", "No plays of that show or book");

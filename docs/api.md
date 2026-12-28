@@ -1072,8 +1072,8 @@ The owner's fixes to the history. Both are undoable.
 
 Spotify gives podcasts and audiobooks no genre, so encore keeps its own. `kind` is `episode` (a podcast) or `audiobook`; a show or book without plays is `404`.
 
-- `PUT /api/shows/genre` `{ "kind": "episode", "show": "Show", "genre": "History" }`: sets it (1-60 characters), or takes it away with `null`. `{ "genre": "History" }`.
-- `POST /api/shows/genre/lookup` `{ "kind": "episode", "show": "Show" }`: asks Apple's public catalogue (the US store, then `HOME_COUNTRY`'s) for a show with the same title. It sends the title and nothing else, runs only when the owner asks, and saves nothing. `{ "genre": "History" }`, or `null` without a match; `502 catalogue_unavailable` when Apple does not answer.
+- `PUT /api/shows/genre` `{ "kind": "episode", "show": "Show", "genre": "History" }`: sets it (1-60 characters, not `-`), or takes it away with `null`. `{ "genre": "History" }`.
+- `POST /api/shows/genre/lookup` `{ "kind": "episode", "show": "Show" }`: asks Apple's public catalogue (the US store, then `HOME_COUNTRY`'s if that is set) for a show with the same title. It sends the title and the store's country, runs only when the owner asks, and saves nothing. `{ "genre": "History" }`, or `null` without a match; `502 catalogue_unavailable` when Apple does not answer.
 
 ## Tracks
 

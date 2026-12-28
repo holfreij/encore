@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSpoken, useTimezone, type SpokenKind } from "../api/queries";
 import { showPath } from "../app/paths";
 import { fmtAgo, fmtDate, fmtHours, fmtInt } from "../lib/format";
@@ -111,6 +111,7 @@ function SpokenBody({ kind }: { kind: SpokenKind }) {
 /** Hours by genre. A row shows only that genre in the list. */
 function Genres({ kind, shows }: { kind: SpokenKind; shows: SpokenRow[] }) {
   const copy = SPOKEN_COPY[kind];
+  const { sort } = useListControls(SORTS[kind], FILTERS[kind]);
   const genres = genresOf(shows);
   if (genres.every((g) => g.genre === NO_GENRE)) return null;
   const top = Math.max(...genres.map((g) => g.hours)) || 1;
@@ -120,7 +121,7 @@ function Genres({ kind, shows }: { kind: SpokenKind; shows: SpokenRow[] }) {
         {genres.map((g) => (
           <Row
             key={g.genre}
-            to={`/${kind}?genre=${encodeURIComponent(g.genre)}`}
+            to={`/${kind}?genre=${encodeURIComponent(g.genre)}${sort === "hours" ? "" : `&sort=${sort}`}`}
             title={genreLabel(g.genre)}
             subtitle={plural(g.shows, copy.group[0], copy.group[1])}
             art={{ src: null, kind: copy.art }}
@@ -139,6 +140,12 @@ function Shows({ kind, shows }: { kind: SpokenKind; shows: SpokenRow[] }) {
   const timezone = useTimezone();
   const { sort, filter, q: text, genre, set } = useListControls(SORTS[kind], FILTERS[kind]);
   const [all, setAll] = useState(false);
+  const shownGenre = useRef(genre);
+  /** On a phone the genres stand under the list they filter. */
+  useEffect(() => {
+    if (shownGenre.current !== genre) document.getElementById("spoken-shows")?.scrollIntoView({ block: "nearest" });
+    shownGenre.current = genre;
+  }, [genre]);
   const found = pickShows(shows, { sort, filter, q: text, genre });
   const genres = genresOf(shows).map((g) => g.genre);
   /** A genre from the address stays a choice when the range has none of it. */

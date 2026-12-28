@@ -62,8 +62,8 @@ function GenreForm({ kind, show, genre, onDone }: { kind: SpokenKind; show: stri
         void save();
       }}
     >
-      <Field label="Genre" hint="Leave it empty for no genre. Look up sends this title, and nothing else, to Apple's catalogue.">
-        {({ invalid, ...field }) => <Input {...field} invalid={invalid} list={list} maxLength={60} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />}
+      <Field label="Genre" hint="Leave it empty for no genre. Look up asks Apple's catalogue, in the US and in your home country if you set one. It sends only this title.">
+        {({ invalid, ...field }) => <Input {...field} invalid={invalid} list={list} disabled={busy !== null} maxLength={60} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />}
       </Field>
       <datalist id={list}>
         {known.map((g) => (

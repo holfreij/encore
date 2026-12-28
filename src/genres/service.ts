@@ -21,25 +21,36 @@ export function setGenre(db: Db, { kind, show, genre, source, now }: Show & { ge
 const SEARCH = "https://itunes.apple.com/search";
 const TIMEOUT_MS = 10_000;
 
-/** Letters and digits only: catalogues differ in punctuation, capitals and accents. */
-const plain = (title: string) => title.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
-/** Apple writes "Title (Unabridged)", and some books carry a subtitle there or in Spotify only. */
-const main = (title: string) => plain(title.replace(/\s*[([].*$/, "").replace(/\s*:\s.*$/, ""));
+/** Catalogues differ in punctuation, capitals and accents. Vowel signs of other scripts, "+" and "#" tell titles apart. */
+const plain = (title: string) => title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}\p{M}+#]/gu, "").toLowerCase();
+/** Apple writes "Title (Unabridged)". */
+const unbracketed = (title: string) => title.replace(/\s*[([][^)\]]*[)\]]\s*$/, "");
+const withoutSubtitle = (title: string) => title.replace(/\s*:\s.*$/, "");
 
 type Found = { collectionName?: string; trackName?: string; primaryGenreName?: string };
 
-/** The genre of the result with this title, or null: a near miss is another show. A book may differ in its subtitle. */
-export function matchGenre(kind: SpokenKind, show: string, results: Found[]): string | null {
-  const genre = (same: (name: string) => boolean) => results.find((r) => r.primaryGenreName && same(r.collectionName ?? r.trackName ?? ""))?.primaryGenreName ?? null;
-  const exact = genre((name) => plain(name) !== "" && plain(name) === plain(show));
-  return exact ?? (kind === "audiobook" && main(show) ? genre((name) => main(name) === main(show)) : null);
+/** The same book: the same title, or one of the two leaves out the subtitle. Two different subtitles are two books of a series. */
+function sameBook(a: string, b: string): boolean {
+  const [x, y] = [unbracketed(a), unbracketed(b)];
+  const [p, q] = [plain(x), plain(y)];
+  return p !== "" && (p === q || p === plain(withoutSubtitle(y)) || plain(withoutSubtitle(x)) === q);
 }
 
-/** Asks Apple's public catalogue, first the US store and then `country`'s. It sends the title and nothing else, so call it only when the owner asks. */
+/** The genre of the result with this title, or null: a near miss is another show. */
+export function matchGenre(kind: SpokenKind, show: string, results: Found[]): string | null {
+  const genre = (same: (name: string) => boolean) => results.find((r) => r.primaryGenreName && same(r.collectionName ?? r.trackName ?? ""))?.primaryGenreName ?? null;
+  if (!plain(show)) return null;
+  if (kind === "episode") return genre((name) => plain(name) === plain(show));
+  return genre((name) => plain(unbracketed(name)) === plain(unbracketed(show))) ?? genre((name) => sameBook(name, show));
+}
+
+/** Asks Apple's public catalogue, first the US store and then `country`'s. It sends the title and the store's country, so call it only when the owner asks. */
 export async function lookUpGenre(fetchFn: typeof fetch, { kind, show, country }: Show & { country: string | null }): Promise<string | null> {
   for (const store of new Set(["US", country ?? "US"])) {
     const query = new URLSearchParams({ term: show, media: kind === "episode" ? "podcast" : "audiobook", country: store, lang: "en_us", limit: "10" });
     const res = await fetchFn(`${SEARCH}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // Not every country has a store, and the first one answered.
+    if (!res.ok && store !== "US") return null;
     if (!res.ok) throw new Error(`Apple's catalogue answered ${res.status}`);
     const genre = matchGenre(kind, show, ((await res.json()) as { results?: Found[] }).results ?? []);
     if (genre) return genre;

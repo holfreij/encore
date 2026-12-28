@@ -29,6 +29,11 @@ describe("genres of shows and books", () => {
     expect(matchGenre("episode", "The Café", [result("The Café: Talks")])).toBeNull();
     expect(matchGenre("audiobook", "A Long Road", [result("A Long Road: A Novel (Unabridged)")])).toBe("Fiction");
     expect(matchGenre("audiobook", "A Long Road", [result("A Longer Road (Unabridged)")])).toBeNull();
+    expect(matchGenre("audiobook", "A Long Road: A Novel", [result("A Long Road (Unabridged)")])).toBe("Fiction");
+    const series = [result("Star Saga: Cooking", "Food"), result("Star Saga: The First War (Unabridged)", "Science Fiction")];
+    expect(matchGenre("audiobook", "Star Saga: The First War", series)).toBe("Science Fiction");
+    expect(matchGenre("audiobook", "Star Saga: The First War", series.slice(0, 1))).toBeNull();
+    for (const [a, b] of [["कल", "काल"], ["はは", "ばば"], ["C++ Talk", "C Talk"]] as const) expect(matchGenre("episode", a, [result(b)])).toBeNull();
     expect(matchGenre("episode", "???", [result("!!!")])).toBeNull();
   });
 
@@ -40,6 +45,8 @@ describe("genres of shows and books", () => {
     }).fn;
     expect(await lookUpGenre(fetchFn, { kind: "episode", show: "Show", country: "NL" })).toBe("Science");
     expect(urls.map((u) => Object.fromEntries(u.searchParams))).toEqual(["US", "NL"].map((country) => ({ term: "Show", media: "podcast", country, lang: "en_us", limit: "10" })));
+    const noStore = routeFetch(({ url }) => (url.includes("country=US") ? jsonResponse({ results: [] }) : jsonResponse({}, 400))).fn;
+    expect(await lookUpGenre(noStore, { kind: "episode", show: "Show", country: "XX" })).toBeNull();
     urls.length = 0;
     expect(await lookUpGenre(fetchFn, { kind: "episode", show: "Show", country: null })).toBeNull();
     expect(urls).toHaveLength(1);
@@ -56,6 +63,7 @@ describe("genres of shows and books", () => {
     expect((await send("PUT", "/genre", { ...show, genre: "News" }, {})).status).toBe(401);
     expect((await send("PUT", "/genre", { ...show, show: "Other", genre: "News" })).status).toBe(404);
     expect((await send("PUT", "/genre", { ...show, genre: "  " })).status).toBe(400);
+    expect((await send("PUT", "/genre", { ...show, genre: "-" })).status).toBe(400);
     expect(await (await send("PUT", "/genre", { ...show, genre: " News " })).json()).toEqual({ genre: "News" });
     expect(await (await send("POST", "/genre/lookup", show)).json()).toEqual({ genre: "Science" });
     expect(podcasts(db, { range: {}, limit: 1 }).shows[0]!.genre).toBe("News");

@@ -24,7 +24,7 @@ All env values are validated at boot (the process exits on invalid values). See 
 | `SPOTIFY_CLIENT_ID` | unset | Setting. PKCE client, no secret. Changing it disconnects Spotify |
 | `ADMIN_TOKEN` | unset | Setting, secret. Min 24 chars. Bearer token for `/api/tags/*` and `POST /api/import` only |
 | `TIMEZONE` | `UTC` | IANA zone for day/hour buckets, applied at insert time. Set it before the first import |
-| `HOME_COUNTRY` | most-played country | Two-letter code; trips are runs of plays outside it |
+| `HOME_COUNTRY` | most-played country | Two-letter code; trips are runs of plays outside it. When set, looking up a genre also asks Apple's store there |
 | `WEEKEND_DAYS` | `5,6` | ISO weekdays (1 = Monday) that count as the weekend in analytics, picks, sets and DJ plans |
 | `HISTORY_START` | unset | Local day `YYYY-MM-DD`, not in the future. Plays before it are never stored. Plays already stored are deleted only from Settings (`POST /api/settings/history-start`), after a snapshot to `backups/` next to the database |
 | `JOBS_ENABLED` | `true` | Poller and enrichment |
